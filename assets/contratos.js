@@ -779,7 +779,7 @@ function agruparRel(L, dim, met){
   return d.ord ? arr.sort((a,b)=>a.o>b.o?1:a.o<b.o?-1:0) : arr.sort((a,b)=>b.m-a.m || a.k.localeCompare(b.k,"pt-BR"));
 }
 function renderRelatorios(){
-  const el = $("#t-relatorios"), all = linhasRel(), L = filtrarRel(all), f = UI.rel;
+  const el = $("#t-relatorios"), all = linhasRel(), L = filtrarRel(all), f = UI.rel, PL = lojasPadrao();
   const uniq = k => [...new Set(all.map(r=>r[k]))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
   const sel = (id,label,key,opts) => `<label>${label}<select id="${id}"><option value="">Todos</option>${opts.map(o=>Array.isArray(o)?o:[o,o]).map(([v,l])=>`<option value="${esc(v)}" ${f[key]===v?"selected":""}>${esc(l)}</option>`).join("")}</select></label>`;
   const totM = L.reduce((t,r)=>t+r.custo,0), totA = L.reduce((t,r)=>t+r.aluguel,0), caucao = L.filter(r=>r.exigeValor).reduce((t,r)=>t+(Number(r.c.valor_garantia)||0),0);
@@ -801,6 +801,7 @@ function renderRelatorios(){
     <div class="kpi"><span class="eyebrow">Custo anual</span><div class="v">${brl(totM*12)}</div><span class="s">aluguel médio ${brl(L.length?totA/L.length:0)}</span></div>
     <div class="kpi"><span class="eyebrow">Caução depositada</span><div class="v">${brl(caucao)}</div><span class="s">garantias que pedem valor</span></div>
   </div>
+  ${padraoHTML(PL)}
   ${L.length ? `<div class="grid2">
     <div class="panel"><div class="sec-h"><h3>Distribuição</h3><div class="ctl-row">${dimSel("pie-dim",UI.pie.dim,["status","faixa","regional","uf","garantia","prazo","indice","fach","logo","origem"])}${seg("pie",UI.pie.met)}</div></div>
       <div class="chart-box"><canvas id="ch-pie" role="img" aria-label="Gráfico de pizza"></canvas></div><div class="legend" id="pie-legend"></div></div>
@@ -819,15 +820,79 @@ function renderRelatorios(){
   $("#rf-exp").onclick = ()=>baixarCSV("relatorio-contratos-locacao", [["Loja","Cód. Help!","CNPJ da loja","Origem","Data de abertura","Regional","Cidade","UF","Locador","CPF/CNPJ","Início","Vencimento","Situação","Status","Tempo de contrato","Garantia","Valor garantia","Aluguel","Condomínio","IPTU","Outros tributos","Total mensal","Índice","Próximo reajuste","Responsável","Nova fachada","Logo interna","Aditivos"]]
     .concat(L.map(r=>{ const lj = lojaDe(r.loja); return [r.loja,lj.codigo_help||"",lj.cnpj||"",lj.origem||"",fmtD(lj.data_abertura),r.regional,r.cidade,r.uf,r.c.locador_nome,r.c.locador_documento||"",fmtD(r.c.data_inicio),fmtD(r.fim),situacao(r.c).t,r.statusL,r.prazo,r.garantia,numCSV(r.c.valor_garantia),numCSV(r.c.valor_locacao),numCSV(r.c.valor_condominio),numCSV(r.c.valor_iptu),numCSV(r.c.outros_tributos),numCSV(r.custo),r.c.indice_reajuste||"",fmtD(r.c.proximo_reajuste),r.c.responsavel||"",r.fach,r.logo,D.aditivos.filter(a=>a.contrato_id===r.c.id).length]; })));
   el.querySelectorAll("tr[data-id]").forEach(tr=>tr.onclick = ()=>abrirDetalhe(tr.dataset.id));
+  bindPadrao(PL);
+  Object.values(UI.charts).forEach(c=>c.destroy()); UI.charts = {};
+  graficosPadrao(PL);
   if (!L.length) return;
   $("#pie-dim").onchange = e=>{ UI.pie.dim = e.target.value; renderRelatorios(); };
   $("#bar-dim").onchange = e=>{ UI.bar.dim = e.target.value; renderRelatorios(); };
   el.querySelectorAll("[data-met]").forEach(b=>b.onclick = ()=>{ UI[b.dataset.met].met = b.dataset.v; renderRelatorios(); });
   graficosRel(L);
 }
+/* ---------- Padrão visual das lojas (fachada e logo interna) ---------- */
+// Conta LOJAS (não contratos): todas as lojas ativas, com os filtros de regional, UF, cidade, origem, fachada e logo.
+const FACH_OPC = [["Nova fachada","--c3"],["Fachada antiga","--c2"],["Fachada não informada","--c-na"]];
+const LOGO_OPC = [["Com logo interna","--c3"],["Sem logo interna","--c2"],["Logo não informada","--c-na"]];
+const rotFach = l => l.nova_fachada===true ? "Nova fachada" : l.nova_fachada===false ? "Fachada antiga" : "Fachada não informada";
+const rotLogo = l => l.logo_interna===true ? "Com logo interna" : l.logo_interna===false ? "Sem logo interna" : "Logo não informada";
+function lojasPadrao(){
+  const f = UI.rel;
+  return D.lojas.filter(l=>l.ativa!==false
+    && (!f.reg || (l.regional||"Sem regional")===f.reg) && (!f.uf || (l.uf||"Sem UF")===f.uf) && (!f.cidade || (l.cidade||"Sem cidade")===f.cidade)
+    && (!f.orig || (l.origem||"Origem não informada")===f.orig) && (!f.fach || rotFach(l)===f.fach) && (!f.logo || rotLogo(l)===f.logo));
+}
+function padraoHTML(PL){
+  const n = PL.length, pc = x => n ? Math.round(x/n*100)+"%" : "0%";
+  const fach = PL.filter(l=>l.nova_fachada===true).length, logo = PL.filter(l=>l.logo_interna===true).length;
+  const ambos = PL.filter(l=>l.nova_fachada===true && l.logo_interna===true).length;
+  const semInfo = PL.filter(l=>l.nova_fachada==null || l.logo_interna==null).length;
+  const fora = PL.filter(l=>l.nova_fachada===false || l.logo_interna===false).sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));
+  const regs = {};
+  for (const l of PL){ const k = l.regional||"Sem regional"; const r = (regs[k] ||= {k,n:0,f:0,g:0,a:0}); r.n++; if (l.nova_fachada===true) r.f++; if (l.logo_interna===true) r.g++; if (l.nova_fachada===true && l.logo_interna===true) r.a++; }
+  const rp = (x,t) => `${x} <span class="muted">(${t?Math.round(x/t*100):0}%)</span>`;
+  const falta = l => [l.nova_fachada===false?"fachada":"", l.logo_interna===false?"logo interna":""].filter(Boolean).join(" e ");
+  return `<div class="panel" style="margin-bottom:16px">
+    <div class="sec-h"><h3>Padrão visual das lojas</h3><span class="note">${n} loja(s) ativa(s) · conta lojas, não contratos · usa os filtros de regional, UF, cidade, origem, fachada e logo</span></div>
+    ${n ? `<div class="kpis" style="margin-bottom:16px">
+      <div class="kpi"><span class="eyebrow">Novo padrão completo</span><div class="v" style="color:var(--ok)">${ambos}</div><span class="s">${pc(ambos)} com nova fachada e logo interna</span></div>
+      <div class="kpi"><span class="eyebrow">Nova fachada</span><div class="v">${fach}</div><span class="s">${pc(fach)} das lojas</span></div>
+      <div class="kpi"><span class="eyebrow">Logo interna</span><div class="v">${logo}</div><span class="s">${pc(logo)} das lojas</span></div>
+      <div class="kpi"><span class="eyebrow">Sem informação</span><div class="v" style="color:${semInfo?"var(--warn)":"var(--ink)"}">${semInfo}</div><span class="s">lojas com fachada ou logo em branco</span></div>
+    </div>
+    <div class="grid2">
+      <div><h3 style="font-size:15px;margin-bottom:8px">Fachada</h3><div class="chart-box" style="height:230px"><canvas id="ch-fach" role="img" aria-label="Gráfico de pizza da fachada das lojas"></canvas></div><div class="legend" id="lg-fach"></div></div>
+      <div><h3 style="font-size:15px;margin-bottom:8px">Logo interna</h3><div class="chart-box" style="height:230px"><canvas id="ch-logo" role="img" aria-label="Gráfico de pizza da logo interna das lojas"></canvas></div><div class="legend" id="lg-logo"></div></div>
+    </div>
+    <div class="grid2 sec">
+      <div><h3 style="font-size:15px;margin-bottom:8px">Por regional</h3><div class="scroll"><table><thead><tr><th>Regional</th><th class="num">Lojas</th><th class="num">Nova fachada</th><th class="num">Logo interna</th><th class="num">Padrão completo</th></tr></thead><tbody>
+        ${Object.values(regs).sort((a,b)=>a.k.localeCompare(b.k,"pt-BR")).map(r=>`<tr><td>${esc(r.k)}</td><td class="num">${r.n}</td><td class="num">${rp(r.f,r.n)}</td><td class="num">${rp(r.g,r.n)}</td><td class="num">${rp(r.a,r.n)}</td></tr>`).join("")}
+        <tr class="sum-row"><td>Total</td><td class="num">${n}</td><td class="num">${rp(fach,n)}</td><td class="num">${rp(logo,n)}</td><td class="num">${rp(ambos,n)}</td></tr></tbody></table></div></div>
+      <div><div class="sec-h" style="margin-bottom:8px"><h3 style="font-size:15px">Lojas fora do novo padrão · ${fora.length}</h3>${fora.length?`<button class="btn small" id="pd-exp">Exportar lista (CSV)</button>`:""}</div>
+        <ul class="lst">${fora.map(l=>`<li><b>${esc(l.nome)}</b><div class="note">${esc(l.regional||"Sem regional")} · falta ${falta(l)}</div></li>`).join("") || `<li class="muted">Nenhuma loja marcada como fora do padrão.</li>`}</ul></div>
+    </div>` : `<p class="muted" style="margin:0">Nenhuma loja para estes filtros.</p>`}
+  </div>`;
+}
+function bindPadrao(PL){
+  const b = $("#pd-exp"); if (!b) return;
+  b.onclick = ()=>baixarCSV("lojas-padrao-visual", [["Loja","Cód. Help!","Regional","Cidade","UF","Origem","Nova fachada","Logo interna","Foto atualizada em"]]
+    .concat(PL.filter(l=>l.nova_fachada===false || l.logo_interna===false).map(l=>[l.nome,l.codigo_help||"",l.regional||"",l.cidade||"",l.uf||"",l.origem||"",
+      l.nova_fachada===true?"Sim":l.nova_fachada===false?"Não":"",l.logo_interna===true?"Sim":l.logo_interna===false?"Não":"",l.foto_data?fmtD(l.foto_data):""])));
+}
+function graficosPadrao(PL){
+  if (!window.Chart || !PL.length || !$("#ch-fach")) return;
+  const surface = cssVar("--surface"), n = PL.length;
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.color = cssVar("--muted");
+  const um = (id, lgId, opc, rot) => {
+    const dados = opc.map(([k,v])=>({k, cor:cssVar(v), m:PL.filter(l=>rot(l)===k).length})).filter(x=>x.m>0);
+    $("#"+lgId).innerHTML = dados.map(x=>`<div class="li"><span class="sw" style="background:${x.cor}"></span><span>${esc(x.k)}</span><span class="v">${x.m} loja(s)</span><span class="pc">${Math.round(x.m/n*100)}%</span></div>`).join("");
+    UI.charts[id] = new Chart($("#"+id), { type:"pie", data:{ labels:dados.map(x=>x.k), datasets:[{ data:dados.map(x=>x.m), backgroundColor:dados.map(x=>x.cor), borderColor:surface, borderWidth:2, hoverOffset:6 }] },
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:c=>` ${c.label}: ${c.parsed} loja(s) (${Math.round(c.parsed/n*100)}%)` } } } } });
+  };
+  um("ch-fach","lg-fach",FACH_OPC,rotFach);
+  um("ch-logo","lg-logo",LOGO_OPC,rotLogo);
+}
 function graficosRel(L){
   if (!window.Chart) return;
-  Object.values(UI.charts).forEach(c=>c.destroy()); UI.charts = {};
   const ink = cssVar("--ink"), muted = cssVar("--muted"), surface = cssVar("--surface"), grid = cssVar("--chart-grid");
   const pal = ["--c1","--c2","--c3","--c4","--c5","--c6","--c7","--c8"].map(cssVar);
   Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.color = muted;

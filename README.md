@@ -243,3 +243,15 @@ Eles também aparecem:
 **Instalar:**
 1. Rode `supabase/migracao-04-lojas-dados.sql` no SQL Editor do Supabase.
 2. Envie `assets/contratos.js` ao GitHub, na pasta `assets`.
+
+---
+
+## Atualização 05: padrão visual das lojas nos relatórios
+
+Na aba **Relatórios** de `contratos.html`, entrou a seção **Padrão visual das lojas**. Ela conta **lojas** (não contratos) e respeita os filtros de regional, UF, cidade, origem, fachada e logo:
+- **Totais:** novo padrão completo (nova fachada e logo interna), nova fachada, logo interna e lojas sem informação.
+- **Gráficos de pizza:** um de **Fachada** e um de **Logo interna**.
+- **Tabela por regional:** quantidade e percentual de cada item.
+- **Lojas fora do novo padrão:** lista com o que falta em cada uma, com exportação em CSV.
+
+**Instalar:** envie `assets/contratos.js` e `assets/style.css` ao GitHub. Não há mudança no banco.
