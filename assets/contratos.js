@@ -7,12 +7,14 @@ const BK = "documentos";
 const STC = [["vigente","Contrato vigente"],["pendente_renovacao","Pendente renovação"],["renovacao_andamento","Renovação em andamento"],["encerrado","Encerrado"]];
 const STC_L = Object.fromEntries(STC);
 const INDICES = ["IGP-M","IPCA","INPC","IVAR","Outro"];
+const LOCATARIOS = [["novar","NOVAR"],["pf","Pessoa física (sócio)"],["outra_empresa","Outra empresa do grupo"]];
+const LOCATARIO_L = Object.fromEntries(LOCATARIOS);
 const ORIGENS = ["Repasse CB","Repasse Franqueado","Loja Nova"];
 const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
 const D = { lojas:[], garantias:[], prazos:[], contratos:[], aditivos:[], minutas:[], fotoUrl:{} };
 const UI = {
   tab:"contratos", busca:"", fSt:"", fReg:"", fVenc:"", cad:"lojas", buscaLoja:"",
-  rel:{reg:"",uf:"",cidade:"",st:"",gar:"",prazo:"",ind:"",fach:"",logo:"",orig:"",de:"",ate:"",enc:false},
+  rel:{reg:"",uf:"",cidade:"",st:"",gar:"",prazo:"",ind:"",fach:"",logo:"",orig:"",lt:"",ldt:"",de:"",ate:"",enc:false},
   pie:{dim:"status",met:"qtd"}, bar:{dim:"regional",met:"custo"}, charts:{}, minuta:null, loading:false
 };
 
@@ -222,7 +224,7 @@ function tabelaContratos(){
   $("#ct-count").textContent = `${L.length} contrato(s)`;
   $("#ct-tbody").innerHTML = L.length ? L.map(c=>{ const l = lojaDe(c.loja), s = situacao(c); return `<tr class="click" data-id="${c.id}">
     <td><b>${esc(c.loja)}</b><div class="note">${esc([l.cidade,l.uf].filter(Boolean).join("/"))}</div></td>
-    <td>${esc(l.regional||"—")}</td><td>${esc(c.locador_nome)}</td>
+    <td>${esc(l.regional||"—")}</td><td>${esc(c.locador_nome)}${c.locatario_tipo?`<div class="note">Locatário: ${esc(LOCATARIO_L[c.locatario_tipo])}${c.locatario_tipo==="pf"&&c.locatario_nome?" · "+esc(c.locatario_nome):""}</div>`:""}</td>
     <td style="white-space:nowrap">${fmtD(c.data_inicio)} a ${fmtD(c.data_fim)}<div class="note">${esc(prazoDe(c.prazo_id)?.nome||"")}</div></td>
     <td><span class="pill ${s.cls}">${s.t}</span></td>
     <td class="num">${brl(c.valor_locacao)}</td><td class="num">${brl(custo(c))}</td>
@@ -260,6 +262,13 @@ function formContrato(c){
     <div class="fsec"><h3>Garantia</h3><div class="fgrid">
       ${fS("garantia_id","Tipo de garantia",[["","Selecione"],...D.garantias.filter(x=>x.ativa||x.id===c.garantia_id).map(x=>[x.id,x.nome])],c.garantia_id)}
       <span id="wrap-vg" ${g?.exige_valor?"":"hidden"}>${fM("valor_garantia","Valor da garantia (R$)",c.valor_garantia)}</span>
+    </div></div>
+
+    <div class="fsec"><h3>Locatário (titular do contrato)</h3><div class="fgrid">
+      ${fS("locatario_tipo","Titularidade",[["","Selecione"],...LOCATARIOS],c.locatario_tipo)}
+      ${fI("locatario_nome","Nome / Razão social",c.locatario_nome,{cls:"w2",attrs:'maxlength="200"'})}
+      ${fI("locatario_documento","CPF / CNPJ",c.locatario_documento,{attrs:'inputmode="numeric" maxlength="18"'})}
+      ${fI("locatario_endereco","Endereço completo",c.locatario_endereco,{cls:"wall"})}
     </div></div>
 
     <div class="fsec"><h3>Locador</h3><div class="fgrid">
@@ -307,6 +316,10 @@ function formContrato(c){
   f.data_inicio.onchange = ()=>{ recalcFim(); recalcReaj(); };
   f.data_ultimo_reajuste.onchange = recalcReaj;
   f.proximo_reajuste.oninput = ()=>{ f.proximo_reajuste.dataset.manual = "1"; };
+  const mascaraDoc = el => el.addEventListener("input", ()=>{ const d = el.value.replace(/\D/g,"").slice(0,14);
+    el.value = d.length<=11 ? d.replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})\.(\d{3})(\d)/,"$1.$2.$3").replace(/\.(\d{3})(\d{1,2})$/,".$1-$2")
+      : d.replace(/^(\d{2})(\d)/,"$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/,"$1.$2.$3").replace(/\.(\d{3})(\d)/,".$1/$2").replace(/(\d{4})(\d)/,"$1-$2"); });
+  mascaraDoc(f.locatario_documento); mascaraDoc(f.locador_documento);
   f.garantia_id.onchange = ()=>{ $("#wrap-vg").hidden = !garDe(f.garantia_id.value)?.exige_valor; };
   f.querySelectorAll("[data-money]").forEach(i=>{
     i.addEventListener("blur", ()=>{ const v = parseBRL(i.value); if (!Number.isNaN(v)) i.value = brlIn(v); });
@@ -361,6 +374,8 @@ function abrirDetalhe(id, aba="dados"){
     <div class="fsec"><h3>Valores mensais</h3><dl class="dl">
       ${dd("Locação",brl(c.valor_locacao))}${dd("Condomínio",brl(c.valor_condominio))}${dd("IPTU",brl(c.valor_iptu))}${dd("Outros tributos",brl(c.outros_tributos))}
       ${dd("Total mensal",`<b>${brl(custo(c))}</b>`)}${dd("Total anual",brl(custo(c)*12))}</dl></div>
+    <div class="fsec"><h3>Locatário (titular do contrato)</h3><dl class="dl">
+      ${dd("Titularidade",esc(LOCATARIO_L[c.locatario_tipo]))}${dd("Nome / Razão social",esc(c.locatario_nome))}${dd("CPF / CNPJ",esc(c.locatario_documento))}${dd("Endereço",esc(c.locatario_endereco))}</dl></div>
     <div class="fsec"><h3>Locador</h3><dl class="dl">
       ${dd("Nome / Razão social",esc(c.locador_nome))}${dd("Tipo",c.locador_tipo==="PF"?"Pessoa física":c.locador_tipo==="PJ"?"Pessoa jurídica":"")}${dd("CPF / CNPJ",esc(c.locador_documento))}
       ${dd("RG / IE",esc(c.locador_rg))}${dd("Representante",esc(c.locador_representante))}${dd("E-mail",esc(c.locador_email))}${dd("Telefone",esc(c.locador_telefone))}
@@ -609,7 +624,7 @@ const TAGS_PADRAO = [
   ["LOJA","Nome da loja"],["LOJA_ENDERECO","Endereço completo da loja"],["LOJA_LOGRADOURO","Logradouro"],["LOJA_NUMERO","Número"],["LOJA_COMPLEMENTO","Complemento"],
   ["LOJA_BAIRRO","Bairro"],["LOJA_CIDADE","Cidade"],["LOJA_UF","UF"],["LOJA_CEP","CEP"],["LOJA_CNPJ","CNPJ da loja"],["LOJA_CODIGO_HELP","Cód. Help!"],["LOJA_ORIGEM","Origem da loja"],["LOJA_DATA_ABERTURA","Data de abertura"],
   ["LOCADOR_NOME","Nome / razão social"],["LOCADOR_TIPO","Pessoa física / jurídica"],["LOCADOR_DOCUMENTO","CPF / CNPJ"],["LOCADOR_RG","RG / IE"],["LOCADOR_REPRESENTANTE","Representante"],
-  ["LOCADOR_EMAIL","E-mail"],["LOCADOR_TELEFONE","Telefone"],["LOCADOR_ENDERECO","Endereço do locador"],["LOCADOR_BANCO","Banco"],["LOCADOR_AGENCIA","Agência"],["LOCADOR_CONTA","Conta"],["LOCADOR_PIX","PIX"],
+  ["LOCADOR_EMAIL","E-mail"],["LOCADOR_TELEFONE","Telefone"],["LOCADOR_ENDERECO","Endereço do locador"],["LOCADOR_BANCO","Banco"],["LOCADOR_AGENCIA","Agência"],["LOCADOR_CONTA","Conta"],["LOCADOR_PIX","PIX"],["LOCATARIO_NOME","Locatário: nome / razão social"],["LOCATARIO_DOCUMENTO","Locatário: CPF / CNPJ"],["LOCATARIO_ENDERECO","Locatário: endereço"],["LOCATARIO_TIPO","Locatário: titularidade"],
   ["PRAZO","Tempo de contrato"],["PRAZO_MESES","Meses"],["DATA_INICIO","Início"],["DATA_FIM","Fim"],
   ["VALOR_LOCACAO","Aluguel (R$)"],["VALOR_LOCACAO_EXTENSO","Aluguel por extenso"],["VALOR_CONDOMINIO","Condomínio"],["VALOR_IPTU","IPTU"],["OUTROS_TRIBUTOS","Outros tributos"],
   ["GARANTIA","Garantia"],["VALOR_GARANTIA","Valor da garantia"],["VALOR_GARANTIA_EXTENSO","Garantia por extenso"],
@@ -644,7 +659,7 @@ function valoresPadrao(c, lojaNome){
     LOJA_BAIRRO:l.bairro||"", LOJA_CIDADE:l.cidade||"", LOJA_UF:l.uf||"", LOJA_CEP:l.cep||"", LOJA_CNPJ:l.cnpj||"", LOJA_CODIGO_HELP:l.codigo_help||"", LOJA_ORIGEM:l.origem||"", LOJA_DATA_ABERTURA:l.data_abertura?fmtD(l.data_abertura):"",
     LOCADOR_NOME:c?.locador_nome||"", LOCADOR_TIPO:c?.locador_tipo==="PF"?"pessoa física":c?.locador_tipo==="PJ"?"pessoa jurídica":"", LOCADOR_DOCUMENTO:c?.locador_documento||"",
     LOCADOR_RG:c?.locador_rg||"", LOCADOR_REPRESENTANTE:c?.locador_representante||"", LOCADOR_EMAIL:c?.locador_email||"", LOCADOR_TELEFONE:c?.locador_telefone||"",
-    LOCADOR_ENDERECO:c?.locador_endereco||"", LOCADOR_BANCO:c?.locador_banco||"", LOCADOR_AGENCIA:c?.locador_agencia||"", LOCADOR_CONTA:c?.locador_conta||"", LOCADOR_PIX:c?.locador_pix||"",
+    LOCADOR_ENDERECO:c?.locador_endereco||"", LOCADOR_BANCO:c?.locador_banco||"", LOCADOR_AGENCIA:c?.locador_agencia||"", LOCADOR_CONTA:c?.locador_conta||"", LOCADOR_PIX:c?.locador_pix||"", LOCATARIO_NOME:c?.locatario_nome||"", LOCATARIO_DOCUMENTO:c?.locatario_documento||"", LOCATARIO_ENDERECO:c?.locatario_endereco||"", LOCATARIO_TIPO:LOCATARIO_L[c?.locatario_tipo]||"",
     PRAZO:p?.nome||"", PRAZO_MESES:p?.meses?String(p.meses):"", DATA_INICIO:c?.data_inicio?fmtD(c.data_inicio):"", DATA_FIM:c?.data_fim?fmtD(c.data_fim):"",
     VALOR_LOCACAO:moeda(c?.valor_locacao), VALOR_LOCACAO_EXTENSO:extensoBRL(c?.valor_locacao), VALOR_CONDOMINIO:moeda(c?.valor_condominio), VALOR_IPTU:moeda(c?.valor_iptu),
     OUTROS_TRIBUTOS:moeda(c?.outros_tributos), GARANTIA:g?.nome||"", VALOR_GARANTIA:moeda(c?.valor_garantia), VALOR_GARANTIA_EXTENSO:extensoBRL(c?.valor_garantia),
@@ -754,12 +769,14 @@ function linhasRel(){
       fach:l.nova_fachada===true?"Nova fachada":l.nova_fachada===false?"Fachada antiga":"Fachada não informada",
       origem:l.origem||"Origem não informada",
       logo:l.logo_interna===true?"Com logo interna":l.logo_interna===false?"Sem logo interna":"Logo não informada",
+      locatario:LOCATARIO_L[c.locatario_tipo]||"Locatário não informado",
+      locadorTipo:c.locador_tipo==="PF"?"Pessoa física":c.locador_tipo==="PJ"?"Pessoa jurídica":"Tipo não informado",
       faixa:faixaVenc(c), fim:c.data_fim||"", custo:custo(c), aluguel:Number(c.valor_locacao)||0 }; });
 }
 function filtrarRel(L){
   const f = UI.rel;
   return L.filter(r=>(f.enc || r.status!=="encerrado") && (!f.reg||r.regional===f.reg) && (!f.uf||r.uf===f.uf) && (!f.cidade||r.cidade===f.cidade) && (!f.st||r.status===f.st)
-    && (!f.gar||r.garantia===f.gar) && (!f.prazo||r.prazo===f.prazo) && (!f.ind||r.indice===f.ind) && (!f.fach||r.fach===f.fach) && (!f.logo||r.logo===f.logo) && (!f.orig||r.origem===f.orig)
+    && (!f.gar||r.garantia===f.gar) && (!f.prazo||r.prazo===f.prazo) && (!f.ind||r.indice===f.ind) && (!f.fach||r.fach===f.fach) && (!f.logo||r.logo===f.logo) && (!f.orig||r.origem===f.orig) && (!f.lt||r.locatario===f.lt) && (!f.ldt||r.locadorTipo===f.ldt)
     && (!f.de || (r.fim && r.fim>=f.de)) && (!f.ate || (r.fim && r.fim<=f.ate)));
 }
 const FAIXAS = ["Vencido","Até 60 dias","61 dias a 6 meses","6 a 12 meses","Mais de 12 meses","Sem vencimento","Encerrado"];
@@ -768,7 +785,7 @@ const RDIMS = {
   faixa:{label:"Prazo para vencer", get:r=>r.faixa, ord:r=>FAIXAS.indexOf(r.faixa)},
   regional:{label:"Regional", get:r=>r.regional}, uf:{label:"UF", get:r=>r.uf}, cidade:{label:"Cidade", get:r=>r.cidade}, loja:{label:"Loja", get:r=>r.loja},
   garantia:{label:"Garantia", get:r=>r.garantia}, prazo:{label:"Tempo de contrato", get:r=>r.prazo}, indice:{label:"Índice de reajuste", get:r=>r.indice},
-  fach:{label:"Nova fachada", get:r=>r.fach}, origem:{label:"Origem da loja", get:r=>r.origem}, logo:{label:"Logo interna", get:r=>r.logo},
+  fach:{label:"Nova fachada", get:r=>r.fach}, origem:{label:"Origem da loja", get:r=>r.origem}, locatario:{label:"Locatário (titular)", get:r=>r.locatario, ord:r=>{const i=LOCATARIOS.findIndex(x=>x[1]===r.locatario);return i<0?9:i;}}, locadorTipo:{label:"Locador: PF ou PJ", get:r=>r.locadorTipo}, logo:{label:"Logo interna", get:r=>r.logo},
   mes:{label:"Mês de vencimento", get:r=>r.fim ? r.fim.slice(5,7)+"/"+r.fim.slice(0,4) : "Sem vencimento", ord:r=>r.fim ? r.fim.slice(0,7) : "9999"}
 };
 const METS = [["qtd","Quantidade"],["custo","Custo mensal"],["aluguel","Aluguel"]];
@@ -789,7 +806,7 @@ function renderRelatorios(){
   <div class="panel" style="margin-bottom:16px"><div class="ctl-row">
     ${sel("rf-reg","Regional","reg",uniq("regional"))}${sel("rf-uf","UF","uf",uniq("uf"))}${sel("rf-cidade","Cidade","cidade",uniq("cidade"))}
     ${sel("rf-st","Status","st",STC)}${sel("rf-gar","Garantia","gar",uniq("garantia"))}${sel("rf-prazo","Tempo de contrato","prazo",uniq("prazo"))}
-    ${sel("rf-ind","Índice","ind",uniq("indice"))}${sel("rf-fach","Fachada","fach",["Nova fachada","Fachada antiga","Fachada não informada"])}${sel("rf-orig","Origem","orig",[...ORIGENS,"Origem não informada"])}${sel("rf-logo","Logo interna","logo",["Com logo interna","Sem logo interna","Logo não informada"])}
+    ${sel("rf-ind","Índice","ind",uniq("indice"))}${sel("rf-fach","Fachada","fach",["Nova fachada","Fachada antiga","Fachada não informada"])}${sel("rf-lt","Locatário (titular)","lt",[...LOCATARIOS.map(x=>x[1]),"Locatário não informado"])}${sel("rf-ldt","Locador","ldt",["Pessoa física","Pessoa jurídica","Tipo não informado"])}${sel("rf-orig","Origem","orig",[...ORIGENS,"Origem não informada"])}${sel("rf-logo","Logo interna","logo",["Com logo interna","Sem logo interna","Logo não informada"])}
     <label>Vencimento de<input type="date" id="rf-de" value="${f.de}"></label><label>até<input type="date" id="rf-ate" value="${f.ate}"></label>
     <label style="flex-direction:row;align-items:center;gap:6px;align-self:flex-end;padding-bottom:8px"><input type="checkbox" id="rf-enc" ${f.enc?"checked":""} style="width:auto"> Incluir encerrados</label>
     <button class="btn small" id="rf-limpar" style="align-self:flex-end">Limpar filtros</button>
@@ -801,11 +818,12 @@ function renderRelatorios(){
     <div class="kpi"><span class="eyebrow">Custo anual</span><div class="v">${brl(totM*12)}</div><span class="s">aluguel médio ${brl(L.length?totA/L.length:0)}</span></div>
     <div class="kpi"><span class="eyebrow">Caução depositada</span><div class="v">${brl(caucao)}</div><span class="s">garantias que pedem valor</span></div>
   </div>
+  ${titularidadeHTML(L)}
   ${padraoHTML(PL)}
   ${L.length ? `<div class="grid2">
-    <div class="panel"><div class="sec-h"><h3>Distribuição</h3><div class="ctl-row">${dimSel("pie-dim",UI.pie.dim,["status","faixa","regional","uf","garantia","prazo","indice","fach","logo","origem"])}${seg("pie",UI.pie.met)}</div></div>
+    <div class="panel"><div class="sec-h"><h3>Distribuição</h3><div class="ctl-row">${dimSel("pie-dim",UI.pie.dim,["status","faixa","regional","uf","garantia","prazo","indice","fach","logo","origem","locatario","locadorTipo"])}${seg("pie",UI.pie.met)}</div></div>
       <div class="chart-box"><canvas id="ch-pie" role="img" aria-label="Gráfico de pizza"></canvas></div><div class="legend" id="pie-legend"></div></div>
-    <div class="panel"><div class="sec-h"><h3>Comparativo</h3><div class="ctl-row">${dimSel("bar-dim",UI.bar.dim,["regional","uf","cidade","loja","garantia","status","faixa","indice","prazo","origem","mes"])}${seg("bar",UI.bar.met)}</div></div>
+    <div class="panel"><div class="sec-h"><h3>Comparativo</h3><div class="ctl-row">${dimSel("bar-dim",UI.bar.dim,["regional","uf","cidade","loja","garantia","status","faixa","indice","prazo","origem","locatario","locadorTipo","mes"])}${seg("bar",UI.bar.met)}</div></div>
       <div class="chart-box tall" id="bar-box"><canvas id="ch-bar" role="img" aria-label="Gráfico de barras"></canvas></div></div>
   </div>
   <div class="panel sec"><div class="sec-h"><h3>Contratos no filtro</h3></div>
@@ -815,20 +833,56 @@ function renderRelatorios(){
     <tr class="sum-row"><td colspan="6">Total</td><td class="num">${brl(totA)}</td><td class="num">${brl(L.reduce((t,r)=>t+(Number(r.c.valor_condominio)||0),0))}</td><td class="num">${brl(L.reduce((t,r)=>t+(Number(r.c.valor_iptu)||0),0))}</td><td class="num">${brl(L.reduce((t,r)=>t+(Number(r.c.outros_tributos)||0),0))}</td><td class="num">${brl(totM)}</td><td colspan="2"></td></tr>
     </tbody></table></div></div>` : `<div class="empty">${D.contratos.length ? "Nenhum contrato para estes filtros." : "Cadastre contratos para ver os relatórios."}</div>`}`;
   const bind = (id,key,ev="change") => { const x = $(id); if (x) x.addEventListener(ev, e=>{ UI.rel[key] = e.target.type==="checkbox" ? e.target.checked : e.target.value; renderRelatorios(); }); };
-  [["#rf-reg","reg"],["#rf-uf","uf"],["#rf-cidade","cidade"],["#rf-st","st"],["#rf-gar","gar"],["#rf-prazo","prazo"],["#rf-ind","ind"],["#rf-fach","fach"],["#rf-logo","logo"],["#rf-orig","orig"],["#rf-de","de"],["#rf-ate","ate"],["#rf-enc","enc"]].forEach(([i,k])=>bind(i,k));
-  $("#rf-limpar").onclick = ()=>{ UI.rel = {reg:"",uf:"",cidade:"",st:"",gar:"",prazo:"",ind:"",fach:"",logo:"",orig:"",de:"",ate:"",enc:false}; renderRelatorios(); };
-  $("#rf-exp").onclick = ()=>baixarCSV("relatorio-contratos-locacao", [["Loja","Cód. Help!","CNPJ da loja","Origem","Data de abertura","Regional","Cidade","UF","Locador","CPF/CNPJ","Início","Vencimento","Situação","Status","Tempo de contrato","Garantia","Valor garantia","Aluguel","Condomínio","IPTU","Outros tributos","Total mensal","Índice","Próximo reajuste","Responsável","Nova fachada","Logo interna","Aditivos"]]
-    .concat(L.map(r=>{ const lj = lojaDe(r.loja); return [r.loja,lj.codigo_help||"",lj.cnpj||"",lj.origem||"",fmtD(lj.data_abertura),r.regional,r.cidade,r.uf,r.c.locador_nome,r.c.locador_documento||"",fmtD(r.c.data_inicio),fmtD(r.fim),situacao(r.c).t,r.statusL,r.prazo,r.garantia,numCSV(r.c.valor_garantia),numCSV(r.c.valor_locacao),numCSV(r.c.valor_condominio),numCSV(r.c.valor_iptu),numCSV(r.c.outros_tributos),numCSV(r.custo),r.c.indice_reajuste||"",fmtD(r.c.proximo_reajuste),r.c.responsavel||"",r.fach,r.logo,D.aditivos.filter(a=>a.contrato_id===r.c.id).length]; })));
+  [["#rf-reg","reg"],["#rf-uf","uf"],["#rf-cidade","cidade"],["#rf-st","st"],["#rf-gar","gar"],["#rf-prazo","prazo"],["#rf-ind","ind"],["#rf-fach","fach"],["#rf-logo","logo"],["#rf-orig","orig"],["#rf-lt","lt"],["#rf-ldt","ldt"],["#rf-de","de"],["#rf-ate","ate"],["#rf-enc","enc"]].forEach(([i,k])=>bind(i,k));
+  $("#rf-limpar").onclick = ()=>{ UI.rel = {reg:"",uf:"",cidade:"",st:"",gar:"",prazo:"",ind:"",fach:"",logo:"",orig:"",lt:"",ldt:"",de:"",ate:"",enc:false}; renderRelatorios(); };
+  $("#rf-exp").onclick = ()=>baixarCSV("relatorio-contratos-locacao", [["Loja","Cód. Help!","CNPJ da loja","Origem","Data de abertura","Regional","Cidade","UF","Locador","CPF/CNPJ","Início","Vencimento","Situação","Status","Tempo de contrato","Garantia","Valor garantia","Aluguel","Condomínio","IPTU","Outros tributos","Total mensal","Índice","Próximo reajuste","Responsável","Nova fachada","Logo interna","Aditivos","Locatário (titular)","Locatário nome","Locatário CPF/CNPJ","Locatário endereço","Locador PF/PJ"]]
+    .concat(L.map(r=>{ const lj = lojaDe(r.loja); return [r.loja,lj.codigo_help||"",lj.cnpj||"",lj.origem||"",fmtD(lj.data_abertura),r.regional,r.cidade,r.uf,r.c.locador_nome,r.c.locador_documento||"",fmtD(r.c.data_inicio),fmtD(r.fim),situacao(r.c).t,r.statusL,r.prazo,r.garantia,numCSV(r.c.valor_garantia),numCSV(r.c.valor_locacao),numCSV(r.c.valor_condominio),numCSV(r.c.valor_iptu),numCSV(r.c.outros_tributos),numCSV(r.custo),r.c.indice_reajuste||"",fmtD(r.c.proximo_reajuste),r.c.responsavel||"",r.fach,r.logo,D.aditivos.filter(a=>a.contrato_id===r.c.id).length,r.locatario,r.c.locatario_nome||"",r.c.locatario_documento||"",r.c.locatario_endereco||"",r.locadorTipo]; })));
   el.querySelectorAll("tr[data-id]").forEach(tr=>tr.onclick = ()=>abrirDetalhe(tr.dataset.id));
   bindPadrao(PL);
   Object.values(UI.charts).forEach(c=>c.destroy()); UI.charts = {};
   graficosPadrao(PL);
+  graficosTitularidade(L);
   if (!L.length) return;
   $("#pie-dim").onchange = e=>{ UI.pie.dim = e.target.value; renderRelatorios(); };
   $("#bar-dim").onchange = e=>{ UI.bar.dim = e.target.value; renderRelatorios(); };
   el.querySelectorAll("[data-met]").forEach(b=>b.onclick = ()=>{ UI[b.dataset.met].met = b.dataset.v; renderRelatorios(); });
   graficosRel(L);
 }
+/* ---------- Titularidade: locatário (NOVAR / PF / outra empresa) e locador (PF / PJ) ---------- */
+const LT_OPC = [["NOVAR","--c1"],["Pessoa física (sócio)","--c5"],["Outra empresa do grupo","--c7"],["Locatário não informado","--c-na"]];
+const LD_OPC = [["Pessoa física","--c4"],["Pessoa jurídica","--c3"],["Tipo não informado","--c-na"]];
+function titularidadeHTML(L){
+  const n = L.length;
+  const grupo = (opc, key) => opc.map(([k])=>{ const R = L.filter(r=>r[key]===k); return {k, n:R.length, custo:R.reduce((t,r)=>t+r.custo,0)}; });
+  const lt = grupo(LT_OPC,"locatario"), ld = grupo(LD_OPC,"locadorTipo");
+  const kpi = (x,cor) => `<div class="kpi"><span class="eyebrow">${esc(x.k)}</span><div class="v" style="color:${cor}">${x.n}</div><span class="s">${n?Math.round(x.n/n*100):0}% dos contratos · ${brl(x.custo)}/mês</span></div>`;
+  const tabela = (rows, titulo) => `<table><thead><tr><th>${titulo}</th><th class="num">Contratos</th><th class="num">%</th><th class="num">Custo mensal</th></tr></thead><tbody>
+    ${rows.filter(x=>x.n).map(x=>`<tr><td>${esc(x.k)}</td><td class="num">${x.n}</td><td class="num">${n?Math.round(x.n/n*100):0}%</td><td class="num">${brl(x.custo)}</td></tr>`).join("")}
+    <tr class="sum-row"><td>Total</td><td class="num">${n}</td><td class="num">100%</td><td class="num">${brl(rows.reduce((t,x)=>t+x.custo,0))}</td></tr></tbody></table>`;
+  return `<div class="panel" style="margin-bottom:16px">
+    <div class="sec-h"><h3>Titularidade dos contratos</h3><span class="note">${n} contrato(s) no filtro · locatário é quem aluga (nós), locador é o dono do imóvel</span></div>
+    ${n ? `<div class="kpis" style="margin-bottom:16px">${kpi(lt[0],"var(--ink)")}${kpi(lt[1],"var(--ink)")}${kpi(lt[2],"var(--ink)")}${kpi(lt[3], lt[3].n?"var(--warn)":"var(--ink)")}</div>
+    <div class="grid2">
+      <div><h3 style="font-size:15px;margin-bottom:8px">Locatário: em nome de quem está o contrato</h3><div class="chart-box" style="height:230px"><canvas id="ch-lt" role="img" aria-label="Gráfico de pizza da titularidade do locatário"></canvas></div><div class="legend" id="lg-lt"></div>
+        <div class="sec">${tabela(lt,"Locatário")}</div></div>
+      <div><h3 style="font-size:15px;margin-bottom:8px">Locador: pessoa física ou jurídica</h3><div class="chart-box" style="height:230px"><canvas id="ch-ld" role="img" aria-label="Gráfico de pizza do tipo de locador"></canvas></div><div class="legend" id="lg-ld"></div>
+        <div class="sec">${tabela(ld,"Locador")}</div></div>
+    </div>` : `<p class="muted" style="margin:0">Nenhum contrato para estes filtros.</p>`}
+  </div>`;
+}
+function graficosTitularidade(L){
+  if (!window.Chart || !L.length || !$("#ch-lt")) return;
+  const surface = cssVar("--surface"), n = L.length;
+  const um = (id, lgId, opc, key) => {
+    const dados = opc.map(([k,v])=>({k, cor:cssVar(v), m:L.filter(r=>r[key]===k).length})).filter(x=>x.m>0);
+    $("#"+lgId).innerHTML = dados.map(x=>`<div class="li"><span class="sw" style="background:${x.cor}"></span><span>${esc(x.k)}</span><span class="v">${x.m} contrato(s)</span><span class="pc">${Math.round(x.m/n*100)}%</span></div>`).join("");
+    UI.charts[id] = new Chart($("#"+id), { type:"pie", data:{ labels:dados.map(x=>x.k), datasets:[{ data:dados.map(x=>x.m), backgroundColor:dados.map(x=>x.cor), borderColor:surface, borderWidth:2, hoverOffset:6 }] },
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:c=>` ${c.label}: ${c.parsed} contrato(s) (${Math.round(c.parsed/n*100)}%)` } } } } });
+  };
+  um("ch-lt","lg-lt",LT_OPC,"locatario");
+  um("ch-ld","lg-ld",LD_OPC,"locadorTipo");
+}
+
 /* ---------- Padrão visual das lojas (fachada e logo interna) ---------- */
 // Conta LOJAS (não contratos): todas as lojas ativas, com os filtros de regional, UF, cidade, origem, fachada e logo.
 const FACH_OPC = [["Nova fachada","--c3"],["Fachada antiga","--c2"],["Fachada não informada","--c-na"]];

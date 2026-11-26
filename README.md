@@ -255,3 +255,23 @@ Na aba **Relatórios** de `contratos.html`, entrou a seção **Padrão visual da
 - **Lojas fora do novo padrão:** lista com o que falta em cada uma, com exportação em CSV.
 
 **Instalar:** envie `assets/contratos.js` e `assets/style.css` ao GitHub. Não há mudança no banco.
+
+---
+
+## Atualização 06: locatário no contrato e titularidade nos relatórios
+
+**No contrato,** em **Novo contrato** / **Editar**, entrou a seção **Locatário (titular do contrato)**:
+- **Titularidade:** NOVAR, Pessoa física (sócio) ou Outra empresa do grupo.
+- **Nome / Razão social**, **CPF / CNPJ** (com pontuação automática) e **Endereço completo**.
+
+O locatário aparece no detalhe do contrato e na lista de contratos. Nas minutas, os campos são `{LOCATARIO_NOME}`, `{LOCATARIO_DOCUMENTO}`, `{LOCATARIO_ENDERECO}` e `{LOCATARIO_TIPO}`.
+
+**Nos Relatórios:**
+- **Seção "Titularidade dos contratos":** quantos contratos estão em nome da NOVAR, de sócio (PF) e de outra empresa do grupo, com o custo mensal de cada grupo; e quantos locadores são pessoa física ou pessoa jurídica. Tem gráficos de pizza e tabelas.
+- **Filtros novos:** **Locatário (titular)** e **Locador** (pessoa física ou jurídica).
+- **Gráficos de Distribuição e Comparativo:** também agrupam por locatário e por tipo de locador.
+- **Exportação CSV:** inclui os dados do locatário.
+
+**Instalar:**
+1. Rode `supabase/migracao-06-locatario.sql` no SQL Editor do Supabase.
+2. Envie `assets/contratos.js` ao GitHub.
