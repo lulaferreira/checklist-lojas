@@ -59,6 +59,27 @@ function faixaVenc(c){
 function setStatus(html, kind){ $("#status").innerHTML = html ? `<div class="alert ${kind||"warn"}" style="margin-bottom:16px">${html}</div>` : ""; }
 function show(v){ $("#v-login").hidden = v!=="login"; $("#v-app").hidden = v!=="app"; $("#userbar").hidden = v!=="app"; }
 
+/* ---------- mensagens de erro claras ---------- */
+function explicarErro(e, padrao){
+  const code = String(e?.code||""), msg = String(e?.message||e?.error||"");
+  console.error("Erro ao salvar:", e);
+  const coluna = (msg.match(/'([a-z_]+)' column|column "?([a-z_]+)"?/i)||[]).slice(1).find(Boolean);
+  if (code==="PGRST204" || code==="42703" || /column/i.test(msg) && /schema cache|does not exist/i.test(msg)){
+    const mig = /locatario/.test(coluna||msg) ? "migracao-06-locatario.sql" : /cnpj|origem|abertura|codigo_help/.test(coluna||msg) ? "migracao-04-lojas-dados.sql" : "a última atualização (.sql)";
+    return `O banco ainda não tem o campo "${coluna||"novo"}". Rode o arquivo ${mig} no SQL Editor do Supabase e tente de novo. Seus dados não foram perdidos.`;
+  }
+  if (code==="23505") return "Já existe um registro com esse nome.";
+  if (code==="23514") return "Algum valor está fora do permitido. Confira os campos e tente de novo.";
+  if (code==="23503") return "A loja, o prazo ou a garantia escolhidos não existem mais no cadastro. Atualize a página e tente de novo.";
+  if (code==="42501" || /row-level security|permission/i.test(msg)) return "Seu login não tem permissão para salvar. Saia, entre de novo e tente outra vez.";
+  if (/jwt|token|expired/i.test(msg)) return "Sua sessão expirou. Clique em Sair, entre de novo e tente outra vez.";
+  if (/payload too large|exceeded|maximum allowed size|413/i.test(msg) || e?.statusCode==="413") return "O arquivo é grande demais. O limite é de 25 MB por arquivo.";
+  if (/mime|invalid_mime_type|not supported/i.test(msg)) return "Tipo de arquivo não aceito. Envie PDF para contratos e aditivos, ou JPG/PNG para fotos.";
+  if (/bucket not found/i.test(msg)) return "A pasta de documentos não existe no Supabase. Rode o arquivo migracao-03-contratos.sql no SQL Editor.";
+  if (/failed to fetch|network|load failed/i.test(msg)) return "Sem conexão com o servidor. Verifique a internet e tente de novo.";
+  return `${padrao} Detalhe técnico: ${msg || code || "desconhecido"}`;
+}
+
 /* ---------- arquivos ---------- */
 async function enviarArquivo(path, file, type){
   const { error } = await sb.storage.from(BK).upload(path, file, { contentType: type || file.type, upsert: true });
@@ -353,7 +374,7 @@ async function salvarContrato(f, c){
     const { error } = c ? await sb.from("contratos").update(row).eq("id", id) : await sb.from("contratos").insert({ id, ...row });
     if (error) throw error;
     fecharDlg(); await carregar(); abrirDetalhe(id);
-  }catch(e){ btn.disabled = false; err("Não foi possível salvar. Verifique a internet e tente de novo."); }
+  }catch(e){ btn.disabled = false; err(explicarErro(e, "Não foi possível salvar o contrato.")); }
 }
 
 /* ---------- detalhe do contrato + aditivos ---------- */
@@ -445,7 +466,7 @@ function abrirDetalhe(id, aba="dados"){
         const { error } = await sb.from("aditivos").insert(row);
         if (error) throw error;
         await carregar(); abrirDetalhe(id, "aditivos");
-      }catch(e2){ btn.disabled = false; err("Não foi possível salvar o aditivo. Tente de novo."); }
+      }catch(e2){ btn.disabled = false; err(explicarErro(e2, "Não foi possível salvar o aditivo.")); }
     };
   }
 }
@@ -560,7 +581,7 @@ function formLoja(nome){
       const { error } = nova ? await sb.from("lojas").insert(row) : await sb.from("lojas").update(row).eq("nome", l.nome);
       if (error) throw error;
       fecharDlg(); await carregar();
-    }catch(e2){ btn.disabled = false; err(e2?.code==="23505" ? "Já existe uma loja com esse nome." : "Não foi possível salvar. Tente de novo."); }
+    }catch(e2){ btn.disabled = false; err(e2?.code==="23505" ? "Já existe uma loja com esse nome." : explicarErro(e2, "Não foi possível salvar a loja.")); }
   };
 }
 function cadGarantias(){

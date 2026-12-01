@@ -275,3 +275,11 @@ O locatário aparece no detalhe do contrato e na lista de contratos. Nas minutas
 **Instalar:**
 1. Rode `supabase/migracao-06-locatario.sql` no SQL Editor do Supabase.
 2. Envie `assets/contratos.js` ao GitHub.
+
+---
+
+## Atualização 07: mensagens de erro mais claras
+
+Quando algo impede o salvamento de um contrato, aditivo ou loja, a página agora explica o motivo. Por exemplo: um campo que ainda não existe no banco, a sessão expirada, um arquivo grande demais ou um tipo de arquivo não aceito. Antes, ela mostrava só "verifique a internet".
+
+**Instalar:** envie `assets/contratos.js` ao GitHub.
