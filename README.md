@@ -283,3 +283,51 @@ O locatário aparece no detalhe do contrato e na lista de contratos. Nas minutas
 Quando algo impede o salvamento de um contrato, aditivo ou loja, a página agora explica o motivo. Por exemplo: um campo que ainda não existe no banco, a sessão expirada, um arquivo grande demais ou um tipo de arquivo não aceito. Antes, ela mostrava só "verifique a internet".
 
 **Instalar:** envie `assets/contratos.js` ao GitHub.
+
+---
+
+## Atualização 08: aprovação de pagamentos (`pagamentos.html`)
+
+Sistema de compromissos de pagamento com esteira de aprovação, orçamento e dashboard. Cada pessoa vê uma tela diferente, conforme o perfil:
+
+| Perfil | Quem | O que vê e faz |
+|---|---|---|
+| Administrador | luiz.ferreira@portalnova.com.br | Todos os compromissos (lança, edita, exclui, marca parcelas como pagas), esteira (só acompanha), cadastros, orçamento, análise de orçamento e dashboard |
+| Lançador | willian.rocha@portalnova.com.br | Só os próprios compromissos (lança, edita enquanto não aprovado, envia) e fornecedores (consulta e cadastra) |
+| Aprovadora | mariana@portalnova.com.br | Esteira de aprovação: aprova, devolve ou reprova (com motivo), um a um ou em lote; consulta os demais compromissos |
+
+As regras são travadas no banco: mesmo que alguém tente acessar por fora da tela, o Supabase só entrega o que o perfil permite.
+
+**Compromisso:**
+- **Campos:** fornecedor, descrição, nº da NF, valor total, forma de pagamento.
+- **Rateio:** cada linha tem centro de custo + conta contábil + valor, e a soma precisa bater com o total.
+- **Datas de pagamento:** uma ou várias parcelas, também somando o total.
+- **Anexos:** NF/recibo, boleto e fotos de antes e depois, todos opcionais.
+- **Status:** Rascunho → Aguardando aprovação → Aprovado → Pago, mais Devolvido para ajuste e Reprovado.
+- **Proteções:** se você editar algo já aprovado, volta para aprovação; NF repetida do mesmo fornecedor gera alerta; tudo fica no histórico.
+
+**Cadastros:**
+- **Centros de custo:** 254 itens, da planilha do financeiro.
+- **Contas contábeis:** só despesas operacionais (05) e investimentos (08).
+- Só os itens de último nível ("Lançável") aparecem no lançamento.
+- **Fornecedores:** com validação de CPF/CNPJ, dados bancários, PIX e cartão CNPJ/RG.
+
+**Orçamento e análise:**
+- **Orçamento:** por conta contábil e mês, no geral ou por centro de custo. Dá para colar do Excel.
+- **Realizado:** pelo **regime de caixa**, ou seja, cada parcela entra no mês do pagamento, rateada proporcionalmente.
+
+**Ainda não incluído:**
+- e-mail ao financeiro após a aprovação e aviso à gestora: dependem do domínio verificado no Resend;
+- arquivo de importação no layout do financeiro: depende da planilha base do financeiro.
+
+### Como instalar
+
+1. **Banco**, no Supabase, em **SQL Editor**:
+   1. rode `supabase/migracao-07-pagamentos.sql`;
+   2. depois rode `supabase/migracao-07b-plano-de-contas.sql`, que carrega os centros de custo e as contas.
+2. **Login da Mariana:** em **Authentication → Users → Add user**, crie `mariana@portalnova.com.br` com senha provisória e **Auto Confirm User** marcado. Você e o Willian já têm login.
+3. **Site:** abra `https://lulaferreira.github.io/checklist-lojas/pagamentos.html`.
+
+**Para mudar quem tem acesso:** use a tabela `pg_perfis` (Table Editor). O campo `papel` aceita `admin`, `lancador` ou `aprovador`.
+
+**Centros de custo para confirmar:** a planilha do financeiro tem dois códigos usados duas vezes, 02.01.04 (ASG / PORTAL MATRIZ GERAL) e 02.01.07 (SRCOB / QUALIDADE). Foi carregado o primeiro nome de cada um, com aviso na observação.
