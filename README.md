@@ -331,3 +331,16 @@ As regras são travadas no banco: mesmo que alguém tente acessar por fora da te
 **Para mudar quem tem acesso:** use a tabela `pg_perfis` (Table Editor). O campo `papel` aceita `admin`, `lancador` ou `aprovador`.
 
 **Centros de custo para confirmar:** a planilha do financeiro tem dois códigos usados duas vezes, 02.01.04 (ASG / PORTAL MATRIZ GERAL) e 02.01.07 (SRCOB / QUALIDADE). Foi carregado o primeiro nome de cada um, com aviso na observação.
+
+---
+
+## Atualização 09: planilha de rateio para o financeiro
+
+No detalhe de cada compromisso (para o administrador e a aprovadora, em qualquer status depois do rascunho), o botão **Baixar planilha de rateio (Excel)** gera o arquivo no **modelo de importação do financeiro**:
+- **Abas:** RATEIOS, PLANOS DE CONTAS e CENTROS DE CUSTO, igual ao modelo original.
+- **Conteúdo:** a aba RATEIOS vem preenchida com uma linha por item do rateio: plano de contas, centro de custo e valor.
+- **Textos:** são copiados exatamente das listas do próprio modelo (ex.: `05.01.00.019 - MANUTENÇÃO DO IMÓVEL / LIMPEZA`), para o sistema do financeiro reconhecer na importação.
+
+O modelo usado fica em `assets/modelo-importacao-rateio.xlsx`. Se o financeiro mudar o modelo ou as listas, substitua esse arquivo pelo novo com o mesmo nome.
+
+Quando o e-mail ao financeiro for ativado (depende do Resend), essa planilha vai anexada automaticamente ao e-mail de cada compromisso aprovado.

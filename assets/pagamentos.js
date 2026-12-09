@@ -383,7 +383,7 @@ async function abrirDetalhe(id){
       ${dd("Valor total",`<b>${brl(c.valor_total)}</b>`)}${c.decidido_por?dd(c.status==="aprovado"||c.status==="pago"?"Aprovado por":"Decidido por",`${esc(c.decidido_por)}<div class="note">${new Date(c.decidido_em).toLocaleString("pt-BR")}</div>`):""}</dl></div>
     <div class="fsec"><h3>Fornecedor</h3><dl class="dl">
       ${dd("Nome / Razão social",esc(fo.nome))}${dd("CPF / CNPJ",esc(fo.documento))}${dd("Banco",esc([fo.banco, fo.agencia&&"Ag. "+fo.agencia, fo.conta&&"Conta "+fo.conta, fo.tipo_conta].filter(Boolean).join(" · ")))}${dd("PIX",esc(fo.pix))}${dd("Endereço",esc(fo.endereco))}</dl></div>
-    <div class="fsec"><h3>Rateio</h3><div class="scroll"><table><thead><tr><th>Centro de custo</th><th>Conta contábil</th><th class="num">Valor</th><th class="num">%</th></tr></thead><tbody>
+    <div class="fsec"><div class="sec-h" style="margin-bottom:8px"><h3 style="margin:0">Rateio</h3>${(isAdmin()||isAprov()) && c.status!=="rascunho" ? `<span class="row" style="gap:8px"><span class="note" id="xl-msg"></span><button type="button" class="btn small" id="bt-xlsx">Baixar planilha de rateio (Excel)</button></span>` : ""}</div><div class="scroll"><table><thead><tr><th>Centro de custo</th><th>Conta contábil</th><th class="num">Valor</th><th class="num">%</th></tr></thead><tbody>
       ${c.rateio.map(r=>`<tr><td>${esc(ccNome(r.centro_custo))}</td><td>${esc(ctNome(r.conta_contabil))}</td><td class="num">${brl(r.valor)}</td><td class="num">${Math.round(r.valor/c.valor_total*1000)/10}%</td></tr>`).join("")}</tbody></table></div></div>
     <div class="fsec"><h3>Datas de pagamento</h3><div class="scroll"><table><thead><tr><th>Parcela</th><th>Vencimento</th><th class="num">Valor</th><th>Pagamento</th>${podePagar?"<th></th>":""}</tr></thead><tbody>
       ${c.parcelas.map(p=>`<tr><td>${p.numero}ª</td><td>${fmtD(p.vencimento)}</td><td class="num">${brl(p.valor)}</td>
@@ -401,6 +401,9 @@ async function abrirDetalhe(id){
     ${podeEnviar?`<button type="button" class="btn primary" id="bt-enviar">Enviar para aprovação</button>`:""}</div>` : ""}`);
   dlg.querySelectorAll("[data-open]").forEach(b=>b.onclick = e=>{ e.preventDefault(); abrirArquivo(b.dataset.open); });
   $("#bt-edit") && ($("#bt-edit").onclick = ()=>formCompromisso(c));
+  $("#bt-xlsx") && ($("#bt-xlsx").onclick = async ()=>{ const m = $("#xl-msg"); m.style.color = ""; m.textContent = "Gerando…";
+    try{ const f = await gerarPlanilhaRateio(c); m.textContent = f.length ? `Atenção: ${[...new Set(f)].join(", ")} não está na lista do modelo do financeiro.` : "Planilha gerada."; if (f.length) m.style.color = "var(--warn)"; }
+    catch(e){ console.error(e); m.style.color = "var(--bad)"; m.textContent = "Não foi possível gerar a planilha."; } });
   $("#bt-enviar") && ($("#bt-enviar").onclick = async ()=>{ const payload = { id:c.id, fornecedor_id:c.fornecedor_id, descricao:c.descricao, numero_nf:c.numero_nf||"", valor_total:Number(c.valor_total), forma_pagamento:c.forma_pagamento||"",
       nf_path:c.nf_path, boleto_path:c.boleto_path, fotos_antes:c.fotos_antes, fotos_depois:c.fotos_depois, rateio:c.rateio.map(r=>({centro_custo:r.centro_custo, conta_contabil:r.conta_contabil, valor:Number(r.valor)})),
       parcelas:c.parcelas.map(p=>({vencimento:p.vencimento, valor:Number(p.valor)})), enviar:true, confirmar_duplicada:true };
@@ -422,6 +425,30 @@ async function abrirDetalhe(id){
       await carregar(); abrirDetalhe(c.id); }catch(e){ b.disabled = false; $("#pg-msg").textContent = explicarErro(e, "Não foi possível marcar como pago."); } });
   dlg.querySelectorAll("[data-despagar]").forEach(b=>b.onclick = async ()=>{ const { error } = await sb.rpc("pg_marcar_pago", { parcela:+b.dataset.despagar, pago:false });
     if (error){ $("#pg-msg").textContent = explicarErro(error, "Não foi possível desmarcar."); return; } await carregar(); abrirDetalhe(c.id); });
+}
+
+/* ---------- planilha de importação de rateio (modelo do financeiro) ---------- */
+// Usa o arquivo original do financeiro (assets/modelo-importacao-rateio.xlsx): preenche a aba RATEIOS
+// com o texto exato das listas do próprio modelo ("código - descrição"), para o sistema deles reconhecer.
+function carregarScript(src){ return new Promise((ok,erro)=>{ if ([...document.scripts].some(x=>x.src.endsWith(src))) return ok(); const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = erro; document.head.appendChild(el); }); }
+async function gerarPlanilhaRateio(c){
+  if (!window.ExcelJS) await carregarScript("assets/vendor/exceljs-4.4.0.min.js");
+  const buf = await (await fetch("assets/modelo-importacao-rateio.xlsx", {cache:"no-cache"})).arrayBuffer();
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
+  const lista = nome => { const m = {}; const ws = wb.getWorksheet(nome); ws && ws.eachRow((row,i)=>{ if (i===1) return; const t = String(row.getCell(1).value??""); const cod = t.split(" - ")[0].trim(); if (cod && !m[cod]) m[cod] = t; }); return m; };
+  const contas = lista("PLANOS DE CONTAS"), centros = lista("CENTROS DE CUSTO"), faltando = [];
+  const ws = wb.getWorksheet("RATEIOS");
+  for (let i = ws.rowCount; i > 1; i--) ws.spliceRows(i, 1);
+  c.rateio.forEach((r,i)=>{
+    const ct = contas[r.conta_contabil] || (faltando.push(r.conta_contabil), ctNome(r.conta_contabil));
+    const cc = centros[r.centro_custo] || (faltando.push(r.centro_custo), ccNome(r.centro_custo));
+    const row = ws.getRow(i+2); row.getCell(1).value = ct; row.getCell(2).value = cc; row.getCell(3).value = Number(r.valor);
+    row.getCell(3).numFmt = '"R$" #,##0.00'; row.commit();
+  });
+  const out = await wb.xlsx.writeBuffer();
+  const nome = `Rateio - No ${c.numero} - ${fornDe(c.fornecedor_id).nome}${c.numero_nf?" - NF "+c.numero_nf:""}.xlsx`.replace(/[\\/:*?"<>|]+/g,"-");
+  baixarBlob(new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}), nome);
+  return faltando;
 }
 
 /* =====================================================================
