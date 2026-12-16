@@ -435,8 +435,12 @@ async function gerarPlanilhaRateio(c){
   if (!window.ExcelJS) await carregarScript("assets/vendor/exceljs-4.4.0.min.js");
   const buf = await (await fetch("assets/modelo-importacao-rateio.xlsx", {cache:"no-cache"})).arrayBuffer();
   const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
-  const lista = nome => { const m = {}; const ws = wb.getWorksheet(nome); ws && ws.eachRow((row,i)=>{ if (i===1) return; const t = String(row.getCell(1).value??""); const cod = t.split(" - ")[0].trim(); if (cod && !m[cod]) m[cod] = t; }); return m; };
-  const contas = lista("PLANOS DE CONTAS"), centros = lista("CENTROS DE CUSTO"), faltando = [];
+  // Código repetido no modelo (ex.: 02.01.04 = ASG e PORTAL MATRIZ GERAL): usa a linha cujo nome bate com o cadastro
+  const norm = x => String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim().toUpperCase();
+  const lista = (nome, cad) => { const m = {}; const ws = wb.getWorksheet(nome); ws && ws.eachRow((row,i)=>{ if (i===1) return; const t = String(row.getCell(1).value??""); const cod = t.split(" - ")[0].trim(); if (!cod) return;
+    const desc = norm(t.slice(t.indexOf(" - ")+3)), meu = norm(cad.find(x=>x.codigo===cod)?.descricao);
+    if (!m[cod] || (desc===meu && norm(m[cod].slice(m[cod].indexOf(" - ")+3))!==meu)) m[cod] = t; }); return m; };
+  const contas = lista("PLANOS DE CONTAS", D.contas), centros = lista("CENTROS DE CUSTO", D.cc), faltando = [];
   const ws = wb.getWorksheet("RATEIOS");
   for (let i = ws.rowCount; i > 1; i--) ws.spliceRows(i, 1);
   c.rateio.forEach((r,i)=>{
