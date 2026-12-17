@@ -64,7 +64,7 @@ SUPABASE_ANON_KEY: "eyJhbGciOi...",
 3. Na página do repositório, clique em **uploading an existing file**, arraste **todo o conteúdo** desta pasta (arquivos e pastas) e clique em **Commit changes**.
 4. Abra **Settings → Pages**. Em **Source**, escolha **Deploy from a branch**; em **Branch**, escolha `main` e a pasta `/ (root)`. Clique em **Save**.
 5. Em 1 a 2 minutos, os links ficam disponíveis:
-   - **Supervisores:** `https://SEU-USUARIO.github.io/checklist-lojas/`
+   - **Supervisores:** `https://SEU-USUARIO.github.io/checklist-lojas/checklist.html` (a página inicial do site é o Facilities Facinho)
    - **Painel:** `https://SEU-USUARIO.github.io/checklist-lojas/admin.html`
 
 > O repositório público mostra o código, mas não os dados. As respostas e as fotos ficam no Supabase, protegidas.
@@ -411,3 +411,12 @@ Test-ServicePrincipalAuthorization -Identity b8575121-76f3-42e9-9bc0-7fa607ffe14
 ## Atualização 12: identidade visual Portal no checklist e nos contratos
 
 O formulário dos supervisores (`index.html`), o painel do checklist (`admin.html`) e os contratos (`contratos.html`) passam a usar o mesmo visual do sistema de pagamentos: cabeçalho grafite com o logo, abas no cabeçalho e botões em laranja. O estilo fica em `assets/tema-portal.css` (antes `pagamentos-tema.css`), compartilhado pelas quatro páginas. Não há mudança no banco.
+
+---
+
+## Atualização 13: Facilities Facinho (página inicial) e manual de marca
+
+- **Página inicial (`index.html`) = Facilities Facinho**, a porta de entrada dos sistemas do setor: cartões para o checklist (sem login), painel do checklist, contratos e pagamentos, com os números do momento (checklists em 30 dias e ações em andamento; contratos vencendo em 60 dias e vencidos; pagamentos aguardando, valor na esteira e vencidos). Cada pessoa vê só os sistemas a que tem acesso. O login é o mesmo dos sistemas.
+- **O formulário dos supervisores mudou de endereço:** agora é `checklist.html`.
+- **Manual de marca aplicado em todas as páginas:** azul Portal #11192C, laranja Portal #EA572D, fonte Montserrat. O logo do cabeçalho de cada sistema e o botão "Início" voltam para a página inicial.
+- Arquivos novos: `assets/inicio.js`, `assets/inicio.css`, `assets/logo-facilities-facinho.png`, `assets/icone-portal.png`.

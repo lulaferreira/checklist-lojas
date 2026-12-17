@@ -3,74 +3,65 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Checklist Estrutural das Lojas</title>
+<title>Facilities Facinho · Portal</title>
 <meta name="robots" content="noindex,nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Public+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=IBM+Plex+Mono:wght@500&display=swap">
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/tema-portal.css">
+<link rel="stylesheet" href="assets/inicio.css">
 <link rel="icon" href="assets/logo-portal.png">
 </head>
-<body class="tema-portal">
-<header class="pt-top estreito" id="pt-top">
+<body class="tema-portal hub">
+<header class="hero">
   <div class="pt-faixa"></div>
-  <div class="pt-bar">
-    <img src="assets/logo-portal-branco.png" alt="Portal" class="pt-logo">
-    <span class="pt-div" aria-hidden="true"></span>
-    <div class="pt-titulo"><span class="pt-eyebrow">Facilities · Vistoria estrutural</span><h1>Checklist estrutural das lojas</h1></div>
+  <img src="assets/icone-portal.png" alt="" class="hero-p" aria-hidden="true">
+  <div class="hero-in">
+    <div class="hero-top">
+      <img src="assets/logo-portal-branco.png" alt="Portal" class="hero-logo">
+      <div class="hero-user" id="hero-user" hidden><span id="hu-email"></span><button class="btn small" id="btn-sair">Sair</button></div>
+    </div>
+    <span class="hero-eyebrow">Projeto do setor de Facilities · feito na casa</span>
+    <h1 class="hero-title"><img src="assets/logo-facilities-facinho.png" alt="Facilities Facinho" class="hero-ff"></h1>
+    <p class="hero-lead" id="hero-lead">Tudo o que o setor Facilities controla, num só lugar.</p>
+    <p class="hero-ola" id="hero-ola" hidden></p>
   </div>
 </header>
-<div class="wrap">
 
+<main class="hub-main">
   <div id="status"></div>
+  <div class="cards" id="cards"></div>
 
-  <!-- Etapa 1: identificação -->
-  <section id="v-ident" class="panel narrow stack">
-    <div>
-      <span class="eyebrow">Etapa 1 de 2</span>
-      <h2 style="margin-top:6px">Identificação</h2>
-      <p class="lead">Informe seu nome e selecione a loja vistoriada. Depois disso as perguntas são liberadas.</p>
-    </div>
-    <label class="f">Seu nome
-      <input type="text" id="in-nome" autocomplete="name" placeholder="Nome e sobrenome" maxlength="120">
-    </label>
-    <label class="f">Loja
-      <select id="in-loja"><option value="">Carregando lojas…</option></select>
-    </label>
-    <div id="ident-err" class="alert bad" hidden></div>
-    <div class="row"><button class="btn primary" id="btn-iniciar">Iniciar checklist</button></div>
+  <section class="panel hub-login stack" id="v-login" hidden>
+    <div><h2>Área restrita</h2><p class="lead">Entre com o seu e-mail e senha para ver os sistemas liberados para você.</p></div>
+    <form id="f-login" class="stack" novalidate>
+      <label class="f">E-mail <input type="email" id="lg-email" autocomplete="username" required></label>
+      <label class="f">Senha <input type="password" id="lg-senha" autocomplete="current-password" required></label>
+      <div id="lg-err" class="alert bad" hidden></div>
+      <div class="row"><button class="btn primary" type="submit" id="lg-btn">Entrar</button>
+        <button class="linkbtn" type="button" id="lg-esqueci">Esqueci minha senha</button></div>
+    </form>
   </section>
 
-  <!-- Etapa 2: perguntas -->
-  <section id="v-form" hidden>
-    <div class="prog">
-      <div class="prog-top">
-        <span><b id="pg-loja"></b> <span class="muted">· <span id="pg-nome"></span></span></span>
-        <span><span id="pg-count" class="mono"></span> <button class="btn small" id="btn-trocar" style="margin-left:6px">Trocar loja</button></span>
-      </div>
-      <div class="bar"><i id="pg-bar"></i></div>
-    </div>
-    <p class="note" style="margin:6px 0 0">Responda todas as perguntas. Quando o item estiver com problema, descreva o que viu, marque a urgência e, se puder, anexe foto e o número do chamado.</p>
-    <div id="cats"></div>
-    <div class="submitbar">
-      <div id="form-err" class="alert bad" hidden></div>
-      <button class="btn primary" id="btn-enviar">Enviar checklist</button>
-      <span class="note">Seu rascunho fica salvo neste aparelho até o envio.</span>
-    </div>
+  <section class="panel hub-login stack" id="v-senha" hidden>
+    <div><h2>Definir nova senha</h2><p class="lead">Escolha uma senha com pelo menos 8 caracteres.</p></div>
+    <form id="f-senha" class="stack" novalidate>
+      <label class="f">Nova senha <input type="password" id="ns-1" autocomplete="new-password"></label>
+      <label class="f">Repita a nova senha <input type="password" id="ns-2" autocomplete="new-password"></label>
+      <div id="ns-err" class="alert bad" hidden></div>
+      <div class="row"><button class="btn primary" type="submit">Salvar senha</button></div>
+    </form>
   </section>
+</main>
 
-  <!-- Confirmação -->
-  <section id="v-done" class="panel stack" hidden>
-    <span class="eyebrow">Recebido</span>
-    <h2 id="done-t">Checklist enviado</h2>
-    <p class="muted" id="done-s" style="margin:0"></p>
-    <div class="row"><button class="btn primary" id="btn-outra">Vistoriar outra loja</button></div>
-  </section>
-</div>
+<footer class="hub-foot">
+  <img src="assets/icone-portal.png" alt="" aria-hidden="true">
+  <div><b>Facilities Facinho</b> · desenvolvido pelo setor de Facilities, feito na casa.<br><span>Portal · <span id="ano"></span></span></div>
+</footer>
 
 <script src="config.js"></script>
 <script src="assets/vendor/supabase-2.58.0.js"></script>
 <script src="assets/checklist.js"></script>
-<script src="assets/form.js"></script>
+<script src="assets/inicio.js"></script>
 </body>
 </html>

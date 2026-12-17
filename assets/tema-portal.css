@@ -1,9 +1,10 @@
 /* Identidade visual Portal — usado em pagamentos, contratos, painel do checklist e formulário
-   Cores do logo: grafite-marinho #1A2332, laranja #F15A2A, vermelho #BE1119 */
+   Cores do manual de marca: azul Portal #11192C, laranja Portal #EA572D (+ vermelho #BE1119 do degradê do ícone). Fonte: Montserrat */
 :root{
-  --pt-navy:#1a2332; --pt-navy-2:#2a3446; --pt-navy-line:#3a4558; --pt-laranja:#f15a2a; --pt-laranja-esc:#d94a1d; --pt-vermelho:#be1119;
-  --bg:#f5f6f8; --surface:#ffffff; --sunk:#eceef2; --ink:#1a2332; --muted:#646c7a; --line:#e1e4ea;
-  --accent:#f15a2a; --accent-ink:#ffffff;
+  --pt-navy:#11192c; --pt-navy-2:#1f2940; --pt-navy-line:#323d56; --pt-laranja:#ea572d; --pt-laranja-esc:#cf4520; --pt-vermelho:#be1119;
+  --bg:#f5f6f8; --surface:#ffffff; --sunk:#eceef2; --ink:#11192c; --muted:#646c7a; --line:#e1e4ea;
+  --accent:#ea572d; --accent-ink:#ffffff;
+  --f-display:"Montserrat","Segoe UI",system-ui,sans-serif; --f-body:"Montserrat","Segoe UI",system-ui,sans-serif;
   --warn:#b8461a; --warn-soft:#fde9e1; --bad:#be1119; --bad-soft:#fbe3e4;
   color-scheme:light;
 }
@@ -67,3 +68,10 @@
 .pt-tabs.tabs{display:flex;background:none;padding:0 max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));border-radius:0;margin:0 auto}
 .pt-tabs.tabs button{border-radius:0;box-shadow:none}
 .pt-tabs.tabs button[aria-selected="true"]{background:none;box-shadow:none}
+
+/* Tipografia da marca (Montserrat Extrabold nos destaques, Medium no texto) */
+body.tema-portal{font-weight:500;font-size:14.5px}
+.tema-portal h1,.tema-portal h2,.tema-portal h3,.tema-portal .kpi .v{font-weight:800;letter-spacing:-.01em}
+.tema-portal .eyebrow,.tema-portal th,.pt-eyebrow{font-family:var(--f-body);font-weight:700;letter-spacing:.07em}
+.pt-titulo h1{font-weight:800}
+.pt-home{display:block;line-height:0}
