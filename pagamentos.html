@@ -8,25 +8,30 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Public+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
 <link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/pagamentos-tema.css">
+<link rel="icon" href="assets/logo-portal.png">
 </head>
-<body>
-<div class="wrap wide" id="wrap">
-  <header class="topbar">
-    <div class="brand">
-      <span class="eyebrow">Facilities · Pagamentos</span>
-      <h1>Aprovação de Pagamentos</h1>
-    </div>
-    <div class="row" id="userbar" hidden>
+<body class="tema-portal">
+<header class="pt-top">
+  <div class="pt-faixa"></div>
+  <div class="pt-bar">
+    <img src="assets/logo-portal-branco.png" alt="Portal" class="pt-logo">
+    <span class="pt-div" aria-hidden="true"></span>
+    <div class="pt-titulo"><span class="pt-eyebrow">Facilities · Pagamentos</span><h1>Aprovação de pagamentos</h1></div>
+    <div class="pt-user" id="userbar" hidden>
       <nav class="navlinks" id="navlinks" hidden><a href="admin.html">Checklist das lojas</a><a href="contratos.html">Contratos de locação</a></nav>
-      <span class="note" id="user-email"></span>
+      <span class="pt-email" id="user-email"></span>
       <button class="btn small" id="btn-atualizar">Atualizar</button>
       <button class="btn small" id="btn-sair">Sair</button>
     </div>
-  </header>
-
+  </div>
+  <nav class="pt-tabs" role="tablist" aria-label="Seções" id="tabs" hidden></nav>
+</header>
+<div class="wrap wide" id="wrap">
   <div id="status"></div>
 
-  <section id="v-login" class="panel narrow stack" hidden>
+  <section id="v-login" class="panel narrow stack pt-login" hidden>
+    <img src="assets/logo-portal.png" alt="Portal" class="pt-login-logo">
     <div><h2>Entrar</h2><p class="lead">Use o seu e-mail e senha de acesso.</p></div>
     <form id="f-login" class="stack" novalidate>
       <label class="f">E-mail <input type="email" id="lg-email" autocomplete="username" required></label>
@@ -48,7 +53,6 @@
   </section>
 
   <section id="v-app" hidden>
-    <nav class="tabs" role="tablist" aria-label="Seções" id="tabs"></nav>
     <div id="conteudo"></div>
   </section>
 </div>

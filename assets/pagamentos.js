@@ -38,7 +38,7 @@ function mascaraDoc(el){ el.addEventListener("input", ()=>{ const d = docDigitos
   el.value = d.length<=11 ? d.replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})\.(\d{3})(\d)/,"$1.$2.$3").replace(/\.(\d{3})(\d{1,2})$/,".$1-$2")
     : d.replace(/^(\d{2})(\d)/,"$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/,"$1.$2.$3").replace(/\.(\d{3})(\d)/,".$1/$2").replace(/(\d{4})(\d)/,"$1-$2"); }); }
 function setStatus(html, kind){ $("#status").innerHTML = html ? `<div class="alert ${kind||"warn"}" style="margin-bottom:16px">${html}</div>` : ""; }
-function show(v){ for (const id of ["login","senha","app"]) $("#v-"+id).hidden = id!==v; $("#userbar").hidden = v!=="app"; }
+function show(v){ for (const id of ["login","senha","app"]) $("#v-"+id).hidden = id!==v; $("#userbar").hidden = v!=="app"; $("#tabs").hidden = v!=="app"; }
 function baixarBlob(blob, nome){ const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = String(nome).normalize("NFD").replace(/[̀-ͯ]/g,""); document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 2000); }
 function baixarCSV(nome, rows){ const q = v => `"${String(v??"").replace(/"/g,'""')}"`; baixarBlob(new Blob(["﻿" + rows.map(r=>r.map(q).join(";")).join("\r\n")],{type:"text/csv;charset=utf-8"}), nome + "-" + hojeISO() + ".csv"); }
 const numCSV = v => v==null || v==="" ? "" : Number(v).toFixed(2).replace(".",",");
@@ -137,7 +137,7 @@ async function entrar(){
   D.papel = papel; $("#navlinks").hidden = !isAdmin();
   const abas = isAdmin() ? [["compromissos","Compromissos"],["esteira","Esteira de aprovação"],["cadastro","Cadastro"],["orcamento","Orçamento"],["analise","Análise de orçamento"],["dashboard","Dashboard"]]
     : isLanc() ? [["compromissos","Meus compromissos"],["fornecedores","Fornecedores"]] : [["esteira","Esteira de aprovação"],["consulta","Consultar compromissos"]];
-  $("#tabs").innerHTML = abas.map(([k,l])=>`<button role="tab" data-tab="${k}">${l}</button>`).join("");
+  $("#tabs").innerHTML = abas.map(([k,l])=>`<button role="tab" data-tab="${k}">${l}${k==="esteira"?'<span class="cont" id="cont-esteira" hidden></span>':""}</button>`).join("");
   $("#tabs").querySelectorAll("[data-tab]").forEach(b=>b.onclick = ()=>abrirAba(b.dataset.tab));
   UI.tab = abas[0][0]; setStatus(""); show("app"); abrirAba(UI.tab); carregar();
 }
@@ -167,11 +167,12 @@ async function carregar(){
     D.orc = isAdmin() ? (r[4].data||[]) : [];
     D.comp.forEach(c=>{ c.rateio = (c.rateio||[]).sort((a,b)=>a.id-b.id); c.parcelas = (c.parcelas||[]).sort((a,b)=>a.numero-b.numero); c.historico = (c.historico||[]).sort((a,b)=>a.em.localeCompare(b.em)); });
     if (!D.cc.length) setStatus("Os centros de custo e as contas ainda não foram carregados. Rode o arquivo <b>migracao-07b-plano-de-contas.sql</b> no SQL Editor do Supabase.","warn"); else setStatus("");
-    render();
+    render(); contadorEsteira();
   }catch(e){ setStatus(explicarErro(e, "Não foi possível carregar os dados."),"bad"); }
   finally{ UI.loading = false; b.disabled = false; b.textContent = "Atualizar"; }
 }
 const proxParcela = c => c.parcelas.find(p=>!p.pago);
+function contadorEsteira(){ const el = $("#cont-esteira"); if (!el) return; const n = D.comp.filter(c=>c.status==="aguardando").length; el.textContent = n; el.hidden = !n; }
 
 /* =====================================================================
    COMPROMISSOS (administrador vê todos; lançador vê os próprios)
@@ -459,39 +460,52 @@ async function gerarPlanilhaRateio(c){
    ESTEIRA DE APROVAÇÃO
    ===================================================================== */
 function renderEsteira(){
-  const el = $("#conteudo"), L = D.comp.filter(c=>c.status==="aguardando").sort((a,b)=>(proxParcela(a)?.vencimento||"9").localeCompare(proxParcela(b)?.vencimento||"9"));
+  const el = $("#conteudo"), hoje = hojeISO(), L = D.comp.filter(c=>c.status==="aguardando").sort((a,b)=>(proxParcela(a)?.vencimento||"9").localeCompare(proxParcela(b)?.vencimento||"9"));
   [...UI.sel].forEach(id=>{ if (!L.some(c=>c.id===id)) UI.sel.delete(id); });
-  const sel = L.filter(c=>UI.sel.has(c.id)), aprov = isAprov();
+  const sel = L.filter(c=>UI.sel.has(c.id)), aprov = isAprov(), totSel = sel.reduce((t,c)=>t+Number(c.valor_total),0);
+  const urg = L.filter(c=>{ const p = proxParcela(c); return p && p.vencimento<=addDaysISO(hoje,7); }).length;
+  const contaCel = c => { const cts = [...new Set(c.rateio.map(r=>r.conta_contabil))];
+    if (!cts.length) return '<span class="muted">—</span>';
+    if (cts.length>1) return `Várias (${cts.length})<div class="sub">clique para ver</div>`;
+    const x = D.contas.find(i=>i.codigo===cts[0]); return `<span class="mono">${esc(cts[0])}</span>${x?`<div class="sub">${esc(x.descricao)}</div>`:""}`; };
+  const vencCel = c => { const p = proxParcela(c); if (!p) return '<span class="muted">—</span>';
+    const atr = p.vencimento < hoje; return `<span class="${atr?"venc-atraso":""}">${fmtD(p.vencimento)}</span>${atr?'<div class="sub" style="color:var(--bad)">vencido</div>':""}${c.parcelas.length>1?`<div class="sub">${c.parcelas.length} parcelas</div>`:""}`; };
   el.innerHTML = `
   <div class="kpis">
-    <div class="kpi"><span class="eyebrow">Aguardando aprovação</span><div class="v" style="color:${L.length?"var(--warn)":"var(--ink)"}">${L.length}</div><span class="s">${brl(L.reduce((t,c)=>t+Number(c.valor_total),0))}</span></div>
-    <div class="kpi"><span class="eyebrow">Vencem em até 7 dias</span><div class="v">${L.filter(c=>{const p=proxParcela(c);return p && p.vencimento<=addDaysISO(hojeISO(),7);}).length}</div><span class="s">priorize estes</span></div>
-    <div class="kpi"><span class="eyebrow">Aprovados hoje</span><div class="v">${D.comp.filter(c=>c.decidido_em && c.decidido_em.slice(0,10)===hojeISO() && ["aprovado","pago"].includes(c.status)).length}</div><span class="s">${aprov?"por você":"pela gestora"}</span></div>
+    <div class="kpi k-laranja"><span class="eyebrow">Aguardando aprovação</span><div class="v">${L.length}</div><span class="s">${brl(L.reduce((t,c)=>t+Number(c.valor_total),0))}</span></div>
+    <div class="kpi k-vermelho"><span class="eyebrow">Vencidos ou em até 7 dias</span><div class="v" style="color:${urg?"var(--bad)":"var(--ink)"}">${urg}</div><span class="s">priorize estes</span></div>
+    <div class="kpi"><span class="eyebrow">Aprovados hoje</span><div class="v">${D.comp.filter(c=>c.decidido_em && c.decidido_em.slice(0,10)===hoje && ["aprovado","pago"].includes(c.status)).length}</div><span class="s">${aprov?"por você":"pela gestora"}</span></div>
   </div>
   <div class="panel">
-    ${!L.length ? `<div class="empty">Nenhum compromisso aguardando aprovação.</div>` : `
-    ${aprov ? `<div class="toolbar" style="position:sticky;top:0;background:var(--surface);z-index:1;padding-block:6px">
-      <label class="row" style="gap:6px;font-weight:600;font-size:14px"><input type="checkbox" id="es-todos" style="width:auto" ${sel.length===L.length?"checked":""}> Selecionar todos</label>
-      <span class="note">${sel.length} selecionado(s) · ${brl(sel.reduce((t,c)=>t+Number(c.valor_total),0))}</span>
-      <button class="btn primary" id="es-aprovar" style="margin-left:auto" ${sel.length?"":"disabled"}>Aprovar selecionados</button></div>` : `<p class="note" style="margin-top:0">Somente a gestora aprova. Aqui você acompanha o que está na fila dela.</p>`}
-    <div class="stack" style="gap:10px">${L.map(c=>{ const p = proxParcela(c); return `<div class="q" style="margin:0;display:flex;gap:12px;align-items:flex-start;cursor:pointer" data-id="${c.id}">
-      ${aprov?`<input type="checkbox" data-sel="${c.id}" ${UI.sel.has(c.id)?"checked":""} style="width:20px;height:20px;margin-top:3px;flex:none" aria-label="Selecionar compromisso ${c.numero}">`:""}
-      <div style="flex:1;min-width:0"><div class="row" style="justify-content:space-between;gap:8px"><b>${esc(fornDe(c.fornecedor_id).nome)}</b><b style="font-family:var(--f-display);font-size:17px">${brl(c.valor_total)}</b></div>
-        <div style="margin:2px 0 4px">${esc(c.descricao)}</div>
-        <div class="note">Nº ${c.numero} · lançado por ${esc(c.lancado_por_email.split("@")[0])} em ${fmtD(c.data_lancamento)} · ${c.parcelas.length>1?`${c.parcelas.length} parcelas, 1ª em ${fmtD(c.parcelas[0].vencimento)}`:`pagamento em ${fmtD(p?.vencimento)}`}${c.numero_nf?` · NF ${esc(c.numero_nf)}`:""}${c.nf_path?" · NF anexada":""}</div>
-        <div class="note">${c.rateio.map(r=>esc((D.cc.find(x=>x.codigo===r.centro_custo)?.descricao||r.centro_custo))).filter((v,i,a)=>a.indexOf(v)===i).join(" · ")}</div></div></div>`; }).join("")}</div>`}
+    ${!L.length ? `<div class="empty">Nenhum pagamento aguardando aprovação.</div>` : `
+    <div class="es-bar">
+      ${aprov ? `<span class="note" id="es-info">${sel.length ? `<b>${sel.length}</b> selecionado(s) · <b>${brl(totSel)}</b>` : "Marque os pagamentos que deseja aprovar."}</span>
+        <button class="btn primary" id="es-aprovar" style="margin-left:auto" ${sel.length?"":"disabled"}>Aprovar selecionados</button>`
+      : `<span class="note">Somente a gestora aprova. Aqui você acompanha o que está na fila dela.</span>`}
+    </div>
+    <div class="scroll"><table class="es-tab">
+      <colgroup>${aprov?'<col style="width:44px">':""}<col style="width:52px"><col style="width:104px"><col><col style="width:170px"><col style="width:120px"><col style="width:108px"><col style="width:130px"><col style="width:120px"></colgroup>
+      <thead><tr>${aprov?`<th><input type="checkbox" id="es-todos" aria-label="Selecionar todos" ${sel.length===L.length?"checked":""}></th>`:""}<th>Nº</th><th>Lançamento</th><th>Descrição</th><th>Conta contábil</th><th class="num">Valor</th><th>Vencimento</th><th>Status</th><th>Lançado por</th></tr></thead>
+      <tbody>${L.map(c=>`<tr data-id="${c.id}" class="${UI.sel.has(c.id)?"sel":""}">
+        ${aprov?`<td><input type="checkbox" data-sel="${c.id}" ${UI.sel.has(c.id)?"checked":""} aria-label="Selecionar compromisso ${c.numero}"></td>`:""}
+        <td class="mono">${c.numero}</td><td>${fmtD(c.data_lancamento)}</td>
+        <td><b>${esc(c.descricao)}</b><div class="sub">${esc(fornDe(c.fornecedor_id).nome)}${c.numero_nf?` · NF ${esc(c.numero_nf)}`:""}</div></td>
+        <td>${contaCel(c)}</td><td class="num"><b>${brl(c.valor_total)}</b></td><td>${vencCel(c)}</td>
+        <td><span class="pill warn">Aguardando</span></td><td class="note">${esc(c.lancado_por_email.split("@")[0])}</td></tr>`).join("")}</tbody>
+    </table></div>
+    <p class="note" style="margin:10px 0 0">Clique na linha para ver rateio, parcelas e anexos. Depois de aprovado, o pagamento sai desta lista e fica disponível em ${aprov?"Consultar compromissos":"Compromissos"}.</p>`}
     <span class="note" id="es-msg"></span>
   </div>`;
-  el.querySelectorAll("[data-id]").forEach(row=>row.onclick = e=>{ if (e.target.closest("[data-sel]")) return; abrirDetalhe(row.dataset.id); });
-  el.querySelectorAll("[data-sel]").forEach(cb=>cb.onchange = ()=>{ cb.checked ? UI.sel.add(cb.dataset.sel) : UI.sel.delete(cb.dataset.sel); renderEsteira(); });
+  el.querySelectorAll("tr[data-id]").forEach(row=>row.onclick = e=>{ if (e.target.closest("[data-sel]")) return; abrirDetalhe(row.dataset.id); });
+  el.querySelectorAll("[data-sel]").forEach(cb=>{ cb.onclick = e=>e.stopPropagation(); cb.onchange = ()=>{ cb.checked ? UI.sel.add(cb.dataset.sel) : UI.sel.delete(cb.dataset.sel); renderEsteira(); }; });
   $("#es-todos") && ($("#es-todos").onchange = e=>{ L.forEach(c=> e.target.checked ? UI.sel.add(c.id) : UI.sel.delete(c.id)); renderEsteira(); });
   $("#es-aprovar") && ($("#es-aprovar").onclick = ()=>{
     const b = $("#es-aprovar"), ids = [...UI.sel];
-    b.outerHTML = `<span class="confirm" style="margin-left:auto"><span class="note">Aprovar ${ids.length} compromisso(s), total ${brl(sel.reduce((t,c)=>t+Number(c.valor_total),0))}?</span><button class="btn primary small" id="es-sim">Confirmar aprovação</button><button class="btn small" id="es-nao">Cancelar</button></span>`;
+    b.outerHTML = `<span class="confirm" style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="note">Aprovar ${ids.length} pagamento(s), total ${brl(totSel)}?</span><button class="btn primary small" id="es-sim">Confirmar aprovação</button><button class="btn small" id="es-nao">Cancelar</button></span>`;
     $("#es-nao").onclick = renderEsteira;
     $("#es-sim").onclick = async ()=>{ $("#es-sim").disabled = true; const { data:n, error } = await sb.rpc("pg_decidir", { ids, decisao:"aprovar", motivo:null });
-      if (error){ $("#es-msg").textContent = explicarErro(error, "Não foi possível aprovar."); return; }
-      UI.sel.clear(); await carregar(); setStatus(`${n} compromisso(s) aprovado(s).`,"ok"); };
+      if (error){ $("#es-msg").textContent = explicarErro(error, "Não foi possível aprovar."); $("#es-sim").disabled = false; return; }
+      UI.sel.clear(); await carregar(); setStatus(`${n} pagamento(s) aprovado(s). O financeiro recebe o e-mail de cada um.`,"ok"); };
   });
 }
 function renderConsulta(){

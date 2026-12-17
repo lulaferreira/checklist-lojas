@@ -397,3 +397,11 @@ Test-ServicePrincipalAuthorization -Identity b8575121-76f3-42e9-9bc0-7fa607ffe14
 **Para trocar o remetente** por outra caixa: rode `Set-ManagementScope "Somente facilities" -RecipientRestrictionFilter "PrimarySmtpAddress -eq 'novo@portalnova.com.br'"` e mude o secret `PAGAMENTOS_REMETENTE` no Supabase.
 
 **O segredo do cliente vence**, no prazo escolhido ao criar. Antes do vencimento, gere um novo e troque o `MS_CLIENT_SECRET`.
+
+---
+
+## Atualização 11: identidade visual Portal e nova esteira de aprovação
+
+- **Cores da marca** no sistema de pagamentos: grafite-marinho #1A2332, laranja #F15A2A e vermelho #BE1119, com o logo no cabeçalho e na tela de login. Ficam em `assets/pagamentos-tema.css`, que só a página `pagamentos.html` usa (o checklist e os contratos continuam como estavam).
+- **Logos:** `assets/logo-portal.png` (original, fundo transparente) e `assets/logo-portal-branco.png` (texto em branco, para fundo escuro).
+- **Esteira de aprovação em tabela:** seleção, Nº, data de lançamento, descrição, conta contábil, valor, vencimento (com "vencido" em vermelho), status e lançado por. A caixa do cabeçalho seleciona todos para aprovar em lote. O que é aprovado sai da esteira e continua em Compromissos / Consultar compromissos. A aba mostra o número de pendentes.
