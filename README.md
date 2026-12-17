@@ -317,7 +317,6 @@ As regras são travadas no banco: mesmo que alguém tente acessar por fora da te
 - **Realizado:** pelo **regime de caixa**, ou seja, cada parcela entra no mês do pagamento, rateada proporcionalmente.
 
 **Ainda não incluído:**
-- e-mail ao financeiro após a aprovação e aviso à gestora: dependem do domínio verificado no Resend;
 - arquivo de importação no layout do financeiro: depende da planilha base do financeiro.
 
 ### Como instalar
@@ -343,4 +342,43 @@ No detalhe de cada compromisso (para o administrador e a aprovadora, em qualquer
 
 O modelo usado fica em `assets/modelo-importacao-rateio.xlsx`. Se o financeiro mudar o modelo ou as listas, substitua esse arquivo pelo novo com o mesmo nome.
 
-Quando o e-mail ao financeiro for ativado (depende do Resend), essa planilha vai anexada automaticamente ao e-mail de cada compromisso aprovado.
+Essa mesma planilha vai anexada automaticamente ao e-mail que o financeiro recebe em cada compromisso aprovado (veja a Atualização 10).
+
+---
+
+## Atualização 10: e-mails automáticos dos pagamentos (Microsoft 365)
+
+Os e-mails saem da conta **facilities@portalnova.com.br**, pela própria Microsoft 365 da empresa. Não é preciso a senha da caixa e não há mudança no DNS. As mensagens ficam em **Itens Enviados** do facilities@.
+
+| Quando | Quem recebe | Conteúdo |
+|---|---|---|
+| Compromisso enviado para aprovação | Aprovadora (papel `aprovador` em `pg_perfis`) | Resumo, parcelas, rateio e link do sistema |
+| Compromisso aprovado | Financeiro, com cópia para quem lançou | Dados bancários/PIX, parcelas, rateio, planilha de importação, NF e boleto anexados |
+| Devolvido ou reprovado | Quem lançou | Motivo |
+
+- **Histórico:** cada envio, ou falha de envio, aparece no histórico do compromisso como "sistema (e-mail)".
+- **Anexos grandes:** acima de cerca de 3 MB, a NF ou o boleto vão como link de download válido por 30 dias.
+- **Sem bloqueio:** se o e-mail falhar, o lançamento ou a aprovação acontecem normalmente.
+
+**Peças:**
+- `supabase/migracao-08-emails-pagamentos.sql`: gatilho no banco que chama o serviço quando o status muda (já aplicado).
+- `supabase/functions/notificar-pagamentos/`: serviço que monta e envia o e-mail (já publicado, sem "Verify JWT").
+
+**Configuração na Microsoft (uma vez, com conta de administrador):**
+1. Em **entra.microsoft.com → Aplicativos → Registros de aplicativo → Novo registro**, crie "Portal - E-mails de pagamentos" (somente contas desta organização).
+2. Em **Permissões de API → Adicionar → Microsoft Graph → Permissões de aplicativo**, marque **Mail.Send** e clique em **Conceder consentimento do administrador**.
+3. **Restrinja o aplicativo** para enviar somente como facilities@, no Exchange (RBAC para aplicativos ou Application Access Policy).
+4. Em **Certificados e segredos → Novo segredo do cliente**, copie o **Valor**, que aparece uma vez só.
+5. Anote também o **ID do diretório (tenant)** e o **ID do aplicativo (cliente)**, que ficam na página "Visão geral".
+
+**No Supabase**, em **Edge Functions → Secrets**, cadastre:
+
+| Nome | Valor |
+|---|---|
+| `MS_TENANT_ID` | ID do diretório (tenant) |
+| `MS_CLIENT_ID` | ID do aplicativo (cliente) |
+| `MS_CLIENT_SECRET` | valor do segredo do cliente |
+| `EMAIL_FINANCEIRO` | opcional, padrão `financeiro@portalnova.com.br`; separe vários por vírgula |
+| `PAGAMENTOS_REMETENTE` | opcional, padrão `facilities@portalnova.com.br` |
+
+**O segredo do cliente vence**, no prazo escolhido ao criar. Antes do vencimento, gere um novo e troque o `MS_CLIENT_SECRET`.
