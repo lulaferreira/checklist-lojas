@@ -366,10 +366,9 @@ Os e-mails saem da conta **facilities@portalnova.com.br**, pela própria Microso
 
 **Configuração na Microsoft (uma vez, com conta de administrador):**
 1. Em **entra.microsoft.com → Aplicativos → Registros de aplicativo → Novo registro**, crie "Portal - E-mails de pagamentos" (somente contas desta organização).
-2. Em **Permissões de API → Adicionar → Microsoft Graph → Permissões de aplicativo**, marque **Mail.Send** e clique em **Conceder consentimento do administrador**.
-3. **Restrinja o aplicativo** para enviar somente como facilities@, no Exchange (RBAC para aplicativos ou Application Access Policy).
-4. Em **Certificados e segredos → Novo segredo do cliente**, copie o **Valor**, que aparece uma vez só.
-5. Anote também o **ID do diretório (tenant)** e o **ID do aplicativo (cliente)**, que ficam na página "Visão geral".
+2. **Não** dê o Mail.Send pelo Entra. A permissão de envio é dada só pelo Exchange, travada no facilities@, com os comandos de PowerShell abaixo.
+3. Em **Certificados e segredos → Novo segredo do cliente**, copie o **Valor**, que aparece uma vez só.
+4. Anote também o **ID do diretório (tenant)** e o **ID do aplicativo (cliente)**, que ficam na página "Visão geral".
 
 **No Supabase**, em **Edge Functions → Secrets**, cadastre:
 
@@ -380,5 +379,21 @@ Os e-mails saem da conta **facilities@portalnova.com.br**, pela própria Microso
 | `MS_CLIENT_SECRET` | valor do segredo do cliente |
 | `EMAIL_FINANCEIRO` | opcional, padrão `financeiro@portalnova.com.br`; separe vários por vírgula |
 | `PAGAMENTOS_REMETENTE` | opcional, padrão `facilities@portalnova.com.br` |
+
+**Situação atual (17/12/2026): configurado e testado.**
+- **Aplicativo:** "Portal - Facilities(pagamento)", com ID do aplicativo `b8575121-76f3-42e9-9bc0-7fa607ffe14e`.
+- **Supabase:** os secrets `MS_TENANT_ID`, `MS_CLIENT_ID` e `MS_CLIENT_SECRET` estão cadastrados.
+- **Trava no facilities@:** está feita no Exchange (RBAC para aplicativos), com o escopo "Somente facilities" e a função "Application Mail.Send". O teste `Test-ServicePrincipalAuthorization` deu InScope = True para facilities@.
+- **Permissão aberta removida:** o Mail.Send foi revogado e removido das Permissões de APIs do Entra. Ficou só o User.Read. **Não adicione o Mail.Send de volta no Entra**: ele libera o envio como qualquer pessoa da empresa e anula a trava.
+
+Comandos usados (PowerShell do Exchange Online, conta com Administrador do Exchange):
+```powershell
+Connect-ExchangeOnline -UserPrincipalName admin@portalnova.com.br
+New-ServicePrincipal -AppId b8575121-76f3-42e9-9bc0-7fa607ffe14e -ObjectId 4b3fd352-bcde-4f79-b6c6-7b664767d7fd -DisplayName "Portal - Facilities(pagamento)"
+New-ManagementScope -Name "Somente facilities" -RecipientRestrictionFilter "PrimarySmtpAddress -eq 'facilities@portalnova.com.br'"
+New-ManagementRoleAssignment -App b8575121-76f3-42e9-9bc0-7fa607ffe14e -Role "Application Mail.Send" -CustomResourceScope "Somente facilities"
+Test-ServicePrincipalAuthorization -Identity b8575121-76f3-42e9-9bc0-7fa607ffe14e -Resource facilities@portalnova.com.br
+```
+**Para trocar o remetente** por outra caixa: rode `Set-ManagementScope "Somente facilities" -RecipientRestrictionFilter "PrimarySmtpAddress -eq 'novo@portalnova.com.br'"` e mude o secret `PAGAMENTOS_REMETENTE` no Supabase.
 
 **O segredo do cliente vence**, no prazo escolhido ao criar. Antes do vencimento, gere um novo e troque o `MS_CLIENT_SECRET`.
