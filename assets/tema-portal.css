@@ -1,4 +1,4 @@
-/* Aprovação de Pagamentos — identidade visual Portal (carregado só em pagamentos.html)
+/* Identidade visual Portal — usado em pagamentos, contratos, painel do checklist e formulário
    Cores do logo: grafite-marinho #1A2332, laranja #F15A2A, vermelho #BE1119 */
 :root{
   --pt-navy:#1a2332; --pt-navy-2:#2a3446; --pt-navy-line:#3a4558; --pt-laranja:#f15a2a; --pt-laranja-esc:#d94a1d; --pt-vermelho:#be1119;
@@ -60,3 +60,10 @@
 .es-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:2px 0 12px}
 .pt-login{margin:28px auto 0}
 .es-tab td,.es-tab th{overflow-wrap:anywhere}
+
+/* Cabeçalho mais estreito (formulário e login do checklist) */
+.pt-top.estreito .pt-bar,.pt-top.estreito .pt-tabs{max-width:860px}
+/* Abas fixas do checklist/contratos dentro do cabeçalho */
+.pt-tabs.tabs{display:flex;background:none;padding:0 max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));border-radius:0;margin:0 auto}
+.pt-tabs.tabs button{border-radius:0;box-shadow:none}
+.pt-tabs.tabs button[aria-selected="true"]{background:none;box-shadow:none}

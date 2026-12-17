@@ -57,7 +57,7 @@ function faixaVenc(c){
   return d<0 ? "Vencido" : d<=60 ? "Até 60 dias" : d<=183 ? "61 dias a 6 meses" : d<=365 ? "6 a 12 meses" : "Mais de 12 meses";
 }
 function setStatus(html, kind){ $("#status").innerHTML = html ? `<div class="alert ${kind||"warn"}" style="margin-bottom:16px">${html}</div>` : ""; }
-function show(v){ $("#v-login").hidden = v!=="login"; $("#v-app").hidden = v!=="app"; $("#userbar").hidden = v!=="app"; }
+function show(v){ $("#v-login").hidden = v!=="login"; $("#v-app").hidden = v!=="app"; $("#userbar").hidden = v!=="app"; $("#tabs").hidden = v!=="app"; }
 
 /* ---------- mensagens de erro claras ---------- */
 function explicarErro(e, padrao){

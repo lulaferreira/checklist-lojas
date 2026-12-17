@@ -21,8 +21,8 @@ const keyOf = (cid,item) => cid+"|"+item;
 function setStatus(html, kind){ $("#status").innerHTML = html ? `<div class="alert ${kind||"warn"}" style="margin-bottom:16px">${html}</div>` : ""; }
 function show(v){
   for (const id of ["login","senha","painel"]) $("#v-"+id).hidden = id!==v;
-  $("#userbar").hidden = v!=="painel";
-  $("#wrap").classList.toggle("wide", v==="painel");
+  $("#userbar").hidden = v!=="painel"; $("#tabs").hidden = v!=="painel";
+  $("#wrap").classList.toggle("wide", v==="painel"); $("#pt-top").classList.toggle("estreito", v!=="painel");
 }
 
 /* ---------- Autenticação ---------- */

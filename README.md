@@ -405,3 +405,9 @@ Test-ServicePrincipalAuthorization -Identity b8575121-76f3-42e9-9bc0-7fa607ffe14
 - **Cores da marca** no sistema de pagamentos: grafite-marinho #1A2332, laranja #F15A2A e vermelho #BE1119, com o logo no cabeçalho e na tela de login. Ficam em `assets/pagamentos-tema.css`, que só a página `pagamentos.html` usa (o checklist e os contratos continuam como estavam).
 - **Logos:** `assets/logo-portal.png` (original, fundo transparente) e `assets/logo-portal-branco.png` (texto em branco, para fundo escuro).
 - **Esteira de aprovação em tabela:** seleção, Nº, data de lançamento, descrição, conta contábil, valor, vencimento (com "vencido" em vermelho), status e lançado por. A caixa do cabeçalho seleciona todos para aprovar em lote. O que é aprovado sai da esteira e continua em Compromissos / Consultar compromissos. A aba mostra o número de pendentes.
+
+---
+
+## Atualização 12: identidade visual Portal no checklist e nos contratos
+
+O formulário dos supervisores (`index.html`), o painel do checklist (`admin.html`) e os contratos (`contratos.html`) passam a usar o mesmo visual do sistema de pagamentos: cabeçalho grafite com o logo, abas no cabeçalho e botões em laranja. O estilo fica em `assets/tema-portal.css` (antes `pagamentos-tema.css`), compartilhado pelas quatro páginas. Não há mudança no banco.

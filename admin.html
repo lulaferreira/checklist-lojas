@@ -8,26 +8,36 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Public+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
 <link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/tema-portal.css">
+<link rel="icon" href="assets/logo-portal.png">
 </head>
-<body>
-<div class="wrap" id="wrap">
-  <header class="topbar">
-    <div class="brand">
-      <span class="eyebrow">Facilities · Administração</span>
-      <h1>Painel do Checklist Estrutural</h1>
-    </div>
-    <div class="row" id="userbar" hidden>
+<body class="tema-portal">
+<header class="pt-top estreito" id="pt-top">
+  <div class="pt-faixa"></div>
+  <div class="pt-bar">
+    <img src="assets/logo-portal-branco.png" alt="Portal" class="pt-logo">
+    <span class="pt-div" aria-hidden="true"></span>
+    <div class="pt-titulo"><span class="pt-eyebrow">Facilities · Administração</span><h1>Painel do checklist estrutural</h1></div>
+    <div class="pt-user" id="userbar" hidden>
       <nav class="navlinks"><a href="contratos.html">Contratos de locação</a><a href="pagamentos.html">Pagamentos</a></nav>
-      <span class="note" id="user-email"></span>
+      <span class="pt-email" id="user-email"></span>
       <button class="btn small" id="btn-atualizar">Atualizar</button>
       <button class="btn small" id="btn-sair">Sair</button>
     </div>
-  </header>
+  </div>
+  <nav class="tabs pt-tabs" id="tabs" hidden role="tablist" aria-label="Seções do painel">
+    <button role="tab" data-tab="geral" aria-selected="true">Visão geral</button>
+    <button role="tab" data-tab="plano" aria-selected="false">Plano de ação</button>
+    <button role="tab" data-tab="gastos" aria-selected="false">Gastos e relatórios</button>
+  </nav>
+</header>
+<div class="wrap" id="wrap">
 
   <div id="status"></div>
 
   <!-- Login -->
-  <section id="v-login" class="panel narrow stack" hidden>
+  <section id="v-login" class="panel narrow stack pt-login" hidden>
+    <img src="assets/logo-portal.png" alt="Portal" class="pt-login-logo">
     <div><h2>Entrar</h2><p class="lead">Acesso restrito aos administradores.</p></div>
     <form id="f-login" class="stack" novalidate>
       <label class="f">E-mail <input type="email" id="lg-email" autocomplete="username" required></label>
@@ -50,11 +60,6 @@
   </section>
 
   <section id="v-painel" hidden>
-    <nav class="tabs" role="tablist" aria-label="Seções do painel">
-      <button role="tab" data-tab="geral" aria-selected="true">Visão geral</button>
-      <button role="tab" data-tab="plano" aria-selected="false">Plano de ação</button>
-      <button role="tab" data-tab="gastos" aria-selected="false">Gastos e relatórios</button>
-    </nav>
     <p class="note" id="upd" style="margin:0 0 14px"></p>
     <div id="t-geral"></div>
     <div id="t-plano" hidden></div>
