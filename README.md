@@ -420,3 +420,11 @@ O formulário dos supervisores (`index.html`), o painel do checklist (`admin.htm
 - **O formulário dos supervisores mudou de endereço:** agora é `checklist.html`.
 - **Manual de marca aplicado em todas as páginas:** azul Portal #11192C, laranja Portal #EA572D, fonte Montserrat. O logo do cabeçalho de cada sistema e o botão "Início" voltam para a página inicial.
 - Arquivos novos: `assets/inicio.js`, `assets/inicio.css`, `assets/logo-facilities-facinho.png`, `assets/icone-portal.png`.
+
+---
+
+## Atualização 14: importação de lançamento por planilha
+
+Na aba **Compromissos** (administrador e lançador):
+- **Baixar modelo de importação:** gera um .xlsx com as listas atuais de fornecedores, centros de custo e contas (só os liberados para lançamento) e formas de pagamento, com seleção por lista. Um lançamento por planilha: dados do pagamento, datas de pagamento e até 500 linhas de rateio (valor ou %).
+- **Importar planilha:** confere fornecedor, centros de custo, contas, valores e datas. Se houver erro, nada é lançado e aparece a lista do que corrigir (com o número da linha). Se estiver certo, abre o formulário de novo compromisso já preenchido para conferir, anexar NF/boleto e enviar para aprovação.

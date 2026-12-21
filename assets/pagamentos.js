@@ -197,12 +197,19 @@ function renderCompromissos(){
     <input type="search" id="cp-busca" placeholder="Buscar fornecedor, descrição, NF ou nº" value="${esc(UI.busca)}" aria-label="Buscar">
     <select id="cp-st" aria-label="Status"><option value="">Todos os status</option>${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${UI.fSt===k?"selected":""}>${v.t}</option>`).join("")}</select>
     <span class="note" id="cp-count"></span>
-    <button class="btn primary" id="cp-novo" style="margin-left:auto">Novo compromisso</button></div>
+    <span class="row" style="gap:8px;margin-left:auto;flex-wrap:wrap">
+      <button class="btn" id="cp-modelo" title="Planilha para lançar compromissos com muitas linhas de rateio">Baixar modelo de importação</button>
+      <label class="btn file-btn" title="Carrega a planilha preenchida e abre o lançamento já pronto para conferir"><span>Importar planilha</span><input type="file" id="cp-importar" accept=".xlsx"></label>
+      <button class="btn primary" id="cp-novo">Novo compromisso</button></span></div>
     <div class="scroll"><table><thead><tr><th>Nº</th><th>Lançamento</th><th>Centro de custo</th><th>Descrição</th><th class="num">Valor</th><th>Próx. pagamento</th><th>Status</th>${isAdmin()?"<th>Lançado por</th>":""}</tr></thead><tbody id="cp-tbody"></tbody></table></div>
   </div>`;
   $("#cp-busca").oninput = e=>{ UI.busca = e.target.value; tabelaComp(); };
   $("#cp-st").onchange = e=>{ UI.fSt = e.target.value; tabelaComp(); };
   $("#cp-novo").onclick = ()=>formCompromisso(null);
+  $("#cp-modelo").onclick = async ()=>{ const b = $("#cp-modelo"); b.disabled = true; b.textContent = "Gerando…";
+    try{ await gerarModeloImportacao(); }catch(e){ console.error(e); setStatus("Não foi possível gerar o modelo. Tente de novo.","bad"); }
+    b.disabled = false; b.textContent = "Baixar modelo de importação"; };
+  $("#cp-importar").onchange = async e=>{ const file = e.target.files[0]; e.target.value = ""; if (file) importarPlanilha(file); };
   tabelaComp();
 }
 function tabelaComp(){
@@ -224,28 +231,30 @@ const listaCT = () => D.contas.filter(c=>c.analitico && c.ativo);
 const rotulo = x => `${x.codigo} - ${x.descricao}`;
 function codigoDe(texto, lista){ const t = String(texto||"").trim(); const x = lista.find(i=>rotulo(i)===t) || lista.find(i=>i.codigo===t.split(" ")[0]); return x?.codigo || null; }
 
-function formCompromisso(c){
+function formCompromisso(c, pre){
+  const b = c || pre || null;
   const novo = !c, pode = novo || isAdmin() || (isLanc() && c.lancado_por===D.uid && !["aprovado","pago"].includes(c.status));
   if (!pode){ abrirDetalhe(c.id); return; }
   if (c && c.parcelas.some(p=>p.pago)){ setStatus("Este compromisso tem parcela paga. Desmarque o pagamento antes de editar.","warn"); return; }
   if (!D.forn.length){ abrirDlg(`<div class="dlg-h"><h2>Novo compromisso</h2><button class="btn small" data-close>Fechar</button></div><div class="dlg-b"><p>Antes de lançar, cadastre pelo menos um fornecedor.</p><button class="btn primary" id="ir-forn">Cadastrar fornecedor</button></div>`); $("#ir-forn").onclick = ()=>formFornecedor(null, ()=>formCompromisso(null)); return; }
-  const st = { rateio: c ? c.rateio.map(r=>({cc:r.centro_custo, ct:r.conta_contabil, valor:Number(r.valor)})) : [{cc:"",ct:"",valor:null}],
-    parcelas: c ? c.parcelas.map(p=>({venc:p.vencimento, valor:Number(p.valor)})) : [{venc:"", valor:null}],
+  const st = { rateio: b ? b.rateio.map(r=>({cc:r.centro_custo, ct:r.conta_contabil, valor:Number(r.valor)})) : [{cc:"",ct:"",valor:null}],
+    parcelas: b ? b.parcelas.map(p=>({venc:p.vencimento, valor:Number(p.valor)})) : [{venc:"", valor:null}],
     nf:c?.nf_path||null, boleto:c?.boleto_path||null, antes:[...(c?.fotos_antes||[])], depois:[...(c?.fotos_depois||[])], pastaTmp:`${D.uid}/${uuid()}` };
   abrirDlg(`<form id="f-cp" novalidate>
-  <div class="dlg-h"><h2>${novo?"Novo compromisso":"Editar compromisso nº "+c.numero}</h2><button type="button" class="btn small" data-close>Fechar</button></div>
+  <div class="dlg-h"><h2>${pre?"Novo compromisso (importado da planilha)":novo?"Novo compromisso":"Editar compromisso nº "+c.numero}</h2><button type="button" class="btn small" data-close>Fechar</button></div>
   <div class="dlg-b">
+    ${pre ? `<div class="alert ok" style="margin-bottom:14px">Planilha <b>${esc(pre.arquivo)}</b> carregada: ${pre.rateio.length} linha(s) de rateio somando <b>${brl(pre.rateio.reduce((t,r)=>t+r.valor,0))}</b>. Confira, anexe a NF e o boleto se já tiver e clique em <b>Enviar para aprovação</b>.${pre.avisos.length?`<ul style="margin:6px 0 0 18px">${pre.avisos.map(a=>`<li>${esc(a)}</li>`).join("")}</ul>`:""}</div>` : ""}
     ${c && c.status==="aprovado" ? `<div class="alert warn" style="margin-bottom:14px">Este compromisso já está aprovado. Ao salvar, ele volta para a aprovação da gestora.</div>` : ""}
     ${c && ["devolvido","reprovado"].includes(c.status) && c.motivo ? `<div class="alert bad" style="margin-bottom:14px"><b>${ST[c.status].t}:</b> ${esc(c.motivo)}</div>` : ""}
     <datalist id="dl-cc">${listaCC().map(x=>`<option value="${esc(rotulo(x))}">`).join("")}</datalist>
     <datalist id="dl-ct">${listaCT().map(x=>`<option value="${esc(rotulo(x))}">`).join("")}</datalist>
     <div class="fsec"><h3>Dados do pagamento</h3><div class="fgrid">
       <label>Data do lançamento<input value="${fmtD(c?.data_lancamento||hojeISO())}" disabled></label>
-      <label class="w2">Fornecedor *<span class="row" style="gap:6px;flex-wrap:nowrap"><select name="fornecedor_id" style="flex:1;min-width:0"><option value="">Selecione o fornecedor</option>${D.forn.filter(f=>f.ativo||f.id===c?.fornecedor_id).map(f=>`<option value="${f.id}" ${c?.fornecedor_id===f.id?"selected":""}>${esc(f.nome)}</option>`).join("")}</select><button type="button" class="btn small" id="cp-novoforn" title="Cadastrar novo fornecedor">+ Novo</button></span></label>
-      <label>Nº da nota fiscal / recibo<input name="numero_nf" value="${esc(c?.numero_nf||"")}" maxlength="40"></label>
-      <label>Valor total (R$) *<input name="valor_total" inputmode="decimal" placeholder="0,00" value="${brlIn(c?.valor_total)}"></label>
-      <label>Forma de pagamento<select name="forma_pagamento"><option value="">Selecione</option>${FORMAS.map(f=>`<option ${c?.forma_pagamento===f?"selected":""}>${f}</option>`).join("")}</select></label>
-      <label class="wall">Descrição do serviço *<textarea name="descricao" rows="2" maxlength="2000" placeholder="O que foi feito, onde e por quê">${esc(c?.descricao||"")}</textarea></label>
+      <label class="w2">Fornecedor *<span class="row" style="gap:6px;flex-wrap:nowrap"><select name="fornecedor_id" style="flex:1;min-width:0"><option value="">Selecione o fornecedor</option>${D.forn.filter(f=>f.ativo||f.id===b?.fornecedor_id).map(f=>`<option value="${f.id}" ${b?.fornecedor_id===f.id?"selected":""}>${esc(f.nome)}</option>`).join("")}</select><button type="button" class="btn small" id="cp-novoforn" title="Cadastrar novo fornecedor">+ Novo</button></span></label>
+      <label>Nº da nota fiscal / recibo<input name="numero_nf" value="${esc(b?.numero_nf||"")}" maxlength="40"></label>
+      <label>Valor total (R$) *<input name="valor_total" inputmode="decimal" placeholder="0,00" value="${brlIn(b?.valor_total)}"></label>
+      <label>Forma de pagamento<select name="forma_pagamento"><option value="">Selecione</option>${FORMAS.map(f=>`<option ${b?.forma_pagamento===f?"selected":""}>${f}</option>`).join("")}</select></label>
+      <label class="wall">Descrição do serviço *<textarea name="descricao" rows="2" maxlength="2000" placeholder="O que foi feito, onde e por quê">${esc(b?.descricao||"")}</textarea></label>
     </div></div>
 
     <div class="fsec"><div class="sec-h" style="margin-bottom:6px"><h3 style="margin:0">Rateio por centro de custo e conta contábil *</h3>
@@ -458,6 +467,133 @@ async function gerarPlanilhaRateio(c){
   baixarBlob(new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}), nome);
   return faltando;
 }
+/* ---------- importação de lançamento por planilha (muitas linhas de rateio) ---------- */
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const normTxt = x => String(x??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim().toUpperCase();
+const docDig = x => String(x||"").replace(/\D/g,"");
+const rotForn = f => f.documento ? `${f.nome} | ${f.documento}` : f.nome;
+async function gerarModeloImportacao(){
+  if (!window.ExcelJS) await carregarScript("assets/vendor/exceljs-4.4.0.min.js");
+  const wb = new ExcelJS.Workbook(); wb.creator = "Facilities Facinho";
+  const ws = wb.addWorksheet("LANÇAMENTO", { views:[{ state:"frozen", ySplit:3, showGridLines:false }] });
+  const li = wb.addWorksheet("LISTAS");
+  const ccs = listaCC().map(rotulo), cts = listaCT().map(rotulo), fos = D.forn.filter(f=>f.ativo).map(rotForn).sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  li.columns = [{header:"CENTROS DE CUSTO",width:52},{header:"CONTAS CONTÁBEIS",width:52},{header:"FORNECEDORES",width:56},{header:"FORMAS DE PAGAMENTO",width:24}];
+  const maxL = Math.max(ccs.length, cts.length, fos.length, FORMAS.length);
+  for (let i=0;i<maxL;i++) li.addRow([ccs[i]??null, cts[i]??null, fos[i]??null, FORMAS[i]??null]);
+  li.getRow(1).font = { bold:true, color:{argb:"FFFFFFFF"} }; li.getRow(1).fill = { type:"pattern", pattern:"solid", fgColor:{argb:"FF11192C"} };
+  const NAVY = "FF11192C", LAR = "FFEA572D", CINZA = "FFF2F3F6", borda = { top:{style:"thin",color:{argb:"FFD9DCE3"}}, bottom:{style:"thin",color:{argb:"FFD9DCE3"}}, left:{style:"thin",color:{argb:"FFD9DCE3"}}, right:{style:"thin",color:{argb:"FFD9DCE3"}} };
+  ws.columns = [{width:46},{width:52},{width:16},{width:12},{width:4},{width:44}];
+  ws.pageSetup = { orientation:"landscape", fitToPage:true, fitToWidth:1, fitToHeight:0, paperSize:9 };
+  ws.mergeCells("A1:D1"); Object.assign(ws.getCell("A1"), { value:"FACILITIES FACINHO · IMPORTAÇÃO DE LANÇAMENTO" });
+  ws.getCell("A1").font = { bold:true, size:14, color:{argb:"FFFFFFFF"} }; ws.getCell("A1").fill = { type:"pattern", pattern:"solid", fgColor:{argb:NAVY} }; ws.getRow(1).height = 26; ws.getCell("A1").alignment = { vertical:"middle", indent:1 };
+  ws.mergeCells("A2:D2"); ws.getCell("A2").value = "Preencha os campos em branco. Fornecedor, centro de custo, conta e forma de pagamento: escolha da lista (a seta aparece ao clicar na célula). Um lançamento por planilha.";
+  ws.getCell("A2").font = { italic:true, size:9, color:{argb:"FF646C7A"} }; ws.getCell("A2").alignment = { wrapText:true }; ws.getRow(2).height = 28;
+  const titulo = (r, t)=>{ const c = ws.getCell(`A${r}`); c.value = t; c.font = { bold:true, color:{argb:LAR}, size:11 }; };
+  const rotuloCel = (r, t)=>{ const c = ws.getCell(`A${r}`); c.value = t; c.font = { bold:true, color:{argb:NAVY} }; c.fill = { type:"pattern", pattern:"solid", fgColor:{argb:CINZA} }; c.border = borda; };
+  const campo = (r, merge=true)=>{ if (merge) ws.mergeCells(`B${r}:D${r}`); const c = ws.getCell(`B${r}`); c.border = borda; return c; };
+  titulo(4, "DADOS DO PAGAMENTO");
+  rotuloCel(5, "Fornecedor *"); campo(5).dataValidation = { type:"list", allowBlank:false, formulae:[`LISTAS!$C$2:$C$${fos.length+1}`], showErrorMessage:true, errorTitle:"Fornecedor", error:"Escolha um fornecedor da lista. Se não estiver, cadastre no sistema e baixe o modelo de novo." };
+  rotuloCel(6, "Descrição do serviço *"); campo(6).alignment = { wrapText:true }; ws.getRow(6).height = 32;
+  rotuloCel(7, "Nº da nota fiscal / recibo"); campo(7).numFmt = "@";
+  rotuloCel(8, "Forma de pagamento"); campo(8).dataValidation = { type:"list", allowBlank:true, formulae:[`LISTAS!$D$2:$D$${FORMAS.length+1}`] };
+  rotuloCel(9, "Valor total (R$)"); const vt = campo(9); vt.numFmt = '#,##0.00';
+  ws.getCell("F9").value = "Em branco = soma do rateio"; ws.getCell("F9").font = { italic:true, size:9, color:{argb:"FF646C7A"} };
+  titulo(11, "DATAS DE PAGAMENTO");
+  ["Vencimento *","Valor (R$) *"].forEach((t,i)=>{ const c = ws.getRow(12).getCell(i+1); c.value = t; c.font = { bold:true, color:{argb:"FFFFFFFF"} }; c.fill = { type:"pattern", pattern:"solid", fgColor:{argb:NAVY} }; c.border = borda; });
+  ws.getCell("F12").value = "Uma linha por data. Em branco = valor total numa data só."; ws.getCell("F12").font = { italic:true, size:9, color:{argb:"FF646C7A"} };
+  for (let r=13;r<=24;r++){ const a = ws.getCell(`A${r}`), v = ws.getCell(`B${r}`); a.numFmt = "dd/mm/yyyy"; v.numFmt = "#,##0.00"; a.border = v.border = borda;
+    a.dataValidation = { type:"date", operator:"greaterThan", allowBlank:true, formulae:[new Date(Date.UTC(2020,0,1))], showErrorMessage:true, error:"Digite uma data, por exemplo 10/01/2027." }; }
+  titulo(26, "RATEIO");
+  ws.getCell("B26").value = "Soma do rateio:"; ws.getCell("B26").alignment = { horizontal:"right" }; ws.getCell("B26").font = { bold:true, color:{argb:NAVY} };
+  ws.getCell("C26").value = { formula:"SUM(C28:C527)" }; ws.getCell("C26").numFmt = "#,##0.00"; ws.getCell("C26").font = { bold:true, color:{argb:LAR} };
+  ["Centro de custo *","Conta contábil *","Valor (R$)","% (opcional)"].forEach((t,i)=>{ const c = ws.getRow(27).getCell(i+1); c.value = t; c.font = { bold:true, color:{argb:"FFFFFFFF"} }; c.fill = { type:"pattern", pattern:"solid", fgColor:{argb:NAVY} }; c.border = borda; });
+  ws.getCell("F27").value = "Informe o valor OU o % de cada linha (o % usa o valor total)."; ws.getCell("F27").font = { italic:true, size:9, color:{argb:"FF646C7A"} };
+  for (let r=28;r<=527;r++){ const row = ws.getRow(r);
+    row.getCell(1).dataValidation = { type:"list", allowBlank:true, formulae:[`LISTAS!$A$2:$A$${ccs.length+1}`], showErrorMessage:true, error:"Escolha o centro de custo da lista." };
+    row.getCell(2).dataValidation = { type:"list", allowBlank:true, formulae:[`LISTAS!$B$2:$B$${cts.length+1}`], showErrorMessage:true, error:"Escolha a conta contábil da lista." };
+    row.getCell(3).numFmt = "#,##0.00"; row.getCell(4).numFmt = '0.00"%"';
+    if (r<=60) [1,2,3,4].forEach(i=>row.getCell(i).border = borda); }
+  const out = await wb.xlsx.writeBuffer();
+  baixarBlob(new Blob([out],{type:XLSX_MIME}), "Modelo de importacao - lancamento Facilities Facinho.xlsx");
+}
+async function importarPlanilha(file){
+  setStatus("Lendo a planilha…","warn");
+  try{
+    if (!window.ExcelJS) await carregarScript("assets/vendor/exceljs-4.4.0.min.js");
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
+    const ws = wb.worksheets.find(w=>normTxt(w.name)==="LANCAMENTO") || wb.worksheets[0];
+    const cv = v => (v && typeof v==="object" && !(v instanceof Date)) ? (v.result ?? v.text ?? (v.richText ? v.richText.map(t=>t.text).join("") : (v.hyperlink? v.text : null))) : v;
+    const txt = v => { v = cv(v); return v==null ? "" : String(v).trim(); };
+    const num = v => { v = cv(v); if (v==null || v==="") return null; if (typeof v==="number") return r2(v); const n = parseBRL(String(v).replace(/%/g,"")); return Number.isNaN(n) ? NaN : r2(n); };
+    const data = v => { v = cv(v); if (v==null || v==="") return null;
+      if (v instanceof Date) return v.toISOString().slice(0,10);
+      if (typeof v==="number") return new Date(Date.UTC(1899,11,30) + v*864e5).toISOString().slice(0,10);
+      const m = String(v).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/); if (m) return `${m[3].length===2?"20"+m[3]:m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
+      return /^\d{4}-\d{2}-\d{2}$/.test(String(v).trim()) ? String(v).trim() : "INVALIDA"; };
+    const erros = [], avisos = [], campos = {}; let linParc = 0, linRat = 0;
+    ws.eachRow((row, r)=>{ const a = normTxt(cv(row.getCell(1).value));
+      if (a.startsWith("FORNECEDOR")) campos.forn = txt(row.getCell(2).value);
+      else if (a.startsWith("DESCRICAO")) campos.desc = txt(row.getCell(2).value);
+      else if (a.startsWith("N") && a.includes("NOTA FISCAL")) campos.nf = txt(row.getCell(2).value);
+      else if (a.startsWith("FORMA DE PAGAMENTO")) campos.forma = txt(row.getCell(2).value);
+      else if (a.startsWith("VALOR TOTAL")) campos.total = num(row.getCell(2).value);
+      else if (a.startsWith("VENCIMENTO") && !linParc) linParc = r;
+      else if (a.startsWith("CENTRO DE CUSTO") && !linRat) linRat = r; });
+    // fornecedor
+    let fornecedor = null;
+    if (!campos.forn) erros.push("Fornecedor não preenchido.");
+    else { const d = docDig(campos.forn.split("|")[1]); fornecedor = (d && D.forn.find(f=>docDig(f.documento)===d)) || D.forn.find(f=>normTxt(f.nome)===normTxt(campos.forn.split("|")[0]));
+      if (!fornecedor) erros.push(`Fornecedor "${campos.forn}" não encontrado no cadastro. Cadastre-o no sistema (ou escolha da lista do modelo) e importe de novo.`); }
+    if (!campos.desc || campos.desc.length < 3) erros.push("Descrição do serviço não preenchida.");
+    if (Number.isNaN(campos.total)) erros.push("Valor total inválido.");
+    let forma = ""; if (campos.forma){ forma = FORMAS.find(x=>normTxt(x)===normTxt(campos.forma)) || ""; if (!forma) avisos.push(`Forma de pagamento "${campos.forma}" não reconhecida: escolha no formulário.`); }
+    // rateio
+    const rateio = [];
+    if (!linRat) erros.push('Não encontrei a tabela de rateio (cabeçalho "Centro de custo"). Use o modelo baixado do sistema.');
+    else { let vazias = 0;
+      for (let r = linRat+1; r <= ws.rowCount && vazias < 20; r++){ const row = ws.getRow(r);
+        const ccT = txt(row.getCell(1).value), ctT = txt(row.getCell(2).value), v = num(row.getCell(3).value), pc = num(row.getCell(4).value);
+        if (!ccT && !ctT && v==null && pc==null){ vazias++; continue; } vazias = 0;
+        const cc = codigoDe(ccT, listaCC()), ct = codigoDe(ctT, listaCT());
+        if (!cc) erros.push(`Linha ${r}: centro de custo "${ccT||"(vazio)"}" não encontrado ou não liberado para lançamento.`);
+        if (!ct) erros.push(`Linha ${r}: conta contábil "${ctT||"(vazia)"}" não encontrada ou não liberada para lançamento.`);
+        if (Number.isNaN(v) || Number.isNaN(pc)) erros.push(`Linha ${r}: valor ou % inválido.`);
+        else if (v==null && pc==null) erros.push(`Linha ${r}: informe o valor ou o %.`);
+        rateio.push({ cc, ct, valor: (v!=null && !Number.isNaN(v)) ? v : null, pc: (v==null && pc!=null && !Number.isNaN(pc)) ? pc : null, linha:r }); } }
+    if (linRat && !rateio.length) erros.push("O rateio está vazio.");
+    // % → valor (exige valor total); diferença de arredondamento vai na maior linha em %
+    const comPc = rateio.filter(x=>x.pc!=null);
+    if (comPc.length){
+      if (!campos.total) erros.push("Há linhas de rateio em %: preencha o Valor total.");
+      else { comPc.forEach(x=>x.valor = r2(campos.total*x.pc/100));
+        const dif = r2(campos.total - rateio.reduce((t,x)=>t+(x.valor||0),0));
+        if (dif && Math.abs(dif) <= 0.05*comPc.length){ const m = comPc.reduce((a,b)=>b.valor>a.valor?b:a); m.valor = r2(m.valor+dif); avisos.push(`Ajuste de arredondamento de ${brl(dif)} na linha ${m.linha}.`); } } }
+    const soma = r2(rateio.reduce((t,x)=>t+(x.valor||0),0)), total = campos.total || soma;
+    if (!campos.total) avisos.push(`Valor total não informado: usei a soma do rateio (${brl(soma)}).`);
+    else if (soma !== total && !erros.length) erros.push(`A soma do rateio (${brl(soma)}) é diferente do valor total (${brl(total)}). Diferença: ${brl(r2(total-soma))}.`);
+    // datas
+    const parcelas = [];
+    if (linParc){ for (let r = linParc+1; r <= ws.rowCount; r++){ const row = ws.getRow(r); const a = normTxt(cv(row.getCell(1).value));
+        if (a==="RATEIO" || r===linRat) break; const d = data(row.getCell(1).value), v = num(row.getCell(2).value);
+        if (d==null && v==null) continue;
+        if (d==="INVALIDA" || d==null) erros.push(`Linha ${r}: data de pagamento inválida.`);
+        if (Number.isNaN(v)) erros.push(`Linha ${r}: valor da data de pagamento inválido.`);
+        parcelas.push({ venc: d && d!=="INVALIDA" ? d : "", valor: v==null && parcelas.length===0 ? null : v }); } }
+    if (parcelas.length===1 && parcelas[0].valor==null) parcelas[0].valor = total;
+    if (!parcelas.length){ parcelas.push({ venc:"", valor: total }); avisos.push("Nenhuma data de pagamento na planilha: informe a data no formulário."); }
+    else if (r2(parcelas.reduce((t,p)=>t+(p.valor||0),0)) !== total) avisos.push("A soma das datas de pagamento não bate com o valor total: ajuste no formulário.");
+    if (erros.length){ setStatus("");
+      abrirDlg(`<div class="dlg-h"><h2>A planilha tem pendências</h2><button class="btn small" data-close>Fechar</button></div>
+        <div class="dlg-b"><p>Nada foi lançado. Corrija na planilha <b>${esc(file.name)}</b> e importe de novo:</p>
+        <ul style="margin:8px 0 0 18px;line-height:1.6">${erros.slice(0,40).map(e=>`<li>${esc(e)}</li>`).join("")}${erros.length>40?`<li>… e mais ${erros.length-40} pendência(s).</li>`:""}</ul></div>
+        <div class="dlg-f"><button class="btn primary" data-close>Entendi</button></div>`); return; }
+    setStatus("");
+    formCompromisso(null, { arquivo:file.name, avisos, fornecedor_id:fornecedor.id, descricao:campos.desc, numero_nf:campos.nf||"", valor_total:total, forma_pagamento:forma,
+      rateio: rateio.map(x=>({ centro_custo:x.cc, conta_contabil:x.ct, valor:x.valor })), parcelas: parcelas.map(p=>({ vencimento:p.venc, valor:p.valor })) });
+  }catch(e){ console.error(e); setStatus("Não foi possível ler a planilha. Confira se é o modelo .xlsx baixado do sistema.","bad"); }
+}
+
 
 /* =====================================================================
    ESTEIRA DE APROVAÇÃO
