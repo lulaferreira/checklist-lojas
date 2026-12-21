@@ -49,7 +49,7 @@
 .tema-portal .kpi .v{font-size:26px}
 
 /* Tabela da esteira */
-.es-tab{table-layout:fixed;min-width:900px}
+.es-tab{table-layout:fixed;min-width:1040px}
 .es-tab td{vertical-align:middle}
 .es-tab tr[data-id]{cursor:pointer}
 .es-tab tr[data-id]:hover td{background:var(--sunk)}

@@ -172,6 +172,10 @@ async function carregar(){
   finally{ UI.loading = false; b.disabled = false; b.textContent = "Atualizar"; }
 }
 const proxParcela = c => c.parcelas.find(p=>!p.pago);
+function ccCel(c){ const ccs = [...new Set(c.rateio.map(r=>r.centro_custo))];
+  if (!ccs.length) return '<span class="muted">—</span>';
+  if (ccs.length>1) return `Vários (${ccs.length})<div class="note">clique para ver o rateio</div>`;
+  const x = D.cc.find(i=>i.codigo===ccs[0]); return `<span class="mono">${esc(ccs[0])}</span>${x?`<div class="note">${esc(x.descricao)}</div>`:""}`; }
 function contadorEsteira(){ const el = $("#cont-esteira"); if (!el) return; const n = D.comp.filter(c=>c.status==="aguardando").length; el.textContent = n; el.hidden = !n; }
 
 /* =====================================================================
@@ -194,7 +198,7 @@ function renderCompromissos(){
     <select id="cp-st" aria-label="Status"><option value="">Todos os status</option>${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${UI.fSt===k?"selected":""}>${v.t}</option>`).join("")}</select>
     <span class="note" id="cp-count"></span>
     <button class="btn primary" id="cp-novo" style="margin-left:auto">Novo compromisso</button></div>
-    <div class="scroll"><table><thead><tr><th>Nº</th><th>Lançamento</th><th>Fornecedor</th><th>Descrição</th><th class="num">Valor</th><th>Próx. pagamento</th><th>Status</th>${isAdmin()?"<th>Lançado por</th>":""}</tr></thead><tbody id="cp-tbody"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>Nº</th><th>Lançamento</th><th>Centro de custo</th><th>Fornecedor</th><th>Descrição</th><th class="num">Valor</th><th>Próx. pagamento</th><th>Status</th>${isAdmin()?"<th>Lançado por</th>":""}</tr></thead><tbody id="cp-tbody"></tbody></table></div>
   </div>`;
   $("#cp-busca").oninput = e=>{ UI.busca = e.target.value; tabelaComp(); };
   $("#cp-st").onchange = e=>{ UI.fSt = e.target.value; tabelaComp(); };
@@ -206,12 +210,12 @@ function tabelaComp(){
   const L = D.comp.filter(c=>(!UI.fSt || c.status===UI.fSt) && (!q || `${c.numero} ${fornDe(c.fornecedor_id).nome} ${c.descricao} ${c.numero_nf||""}`.toLowerCase().includes(q)));
   $("#cp-count").textContent = `${L.length} compromisso(s)`;
   $("#cp-tbody").innerHTML = L.length ? L.map(c=>{ const p = proxParcela(c); return `<tr class="click" data-id="${c.id}">
-    <td class="mono">${c.numero}</td><td>${fmtD(c.data_lancamento)}</td><td><b>${esc(fornDe(c.fornecedor_id).nome)}</b>${c.numero_nf?`<div class="note">NF ${esc(c.numero_nf)}</div>`:""}</td>
+    <td class="mono">${c.numero}</td><td>${fmtD(c.data_lancamento)}</td><td style="min-width:150px">${ccCel(c)}</td><td><b>${esc(fornDe(c.fornecedor_id).nome)}</b>${c.numero_nf?`<div class="note">NF ${esc(c.numero_nf)}</div>`:""}</td>
     <td style="max-width:320px">${esc(c.descricao)}</td><td class="num">${brl(c.valor_total)}</td>
     <td>${p?fmtD(p.vencimento):'<span class="muted">—</span>'}${c.parcelas.length>1?`<div class="note">${c.parcelas.filter(x=>x.pago).length}/${c.parcelas.length} pagas</div>`:""}</td>
     <td>${pill(c.status)}${c.motivo && ["devolvido","reprovado"].includes(c.status)?`<div class="note" style="color:var(--bad);max-width:220px">${esc(c.motivo)}</div>`:""}</td>
     ${isAdmin()?`<td class="note">${esc(c.lancado_por_email.split("@")[0])}</td>`:""}</tr>`; }).join("")
-    : `<tr><td colspan="8"><div class="empty" style="margin:8px 0">${D.comp.length ? "Nenhum compromisso para este filtro." : "Nenhum compromisso lançado ainda. Clique em <b>Novo compromisso</b>."}</div></td></tr>`;
+    : `<tr><td colspan="9"><div class="empty" style="margin:8px 0">${D.comp.length ? "Nenhum compromisso para este filtro." : "Nenhum compromisso lançado ainda. Clique em <b>Novo compromisso</b>."}</div></td></tr>`;
   $("#cp-tbody").querySelectorAll("tr[data-id]").forEach(tr=>tr.onclick = ()=>abrirDetalhe(tr.dataset.id));
 }
 
@@ -484,11 +488,11 @@ function renderEsteira(){
       : `<span class="note">Somente a gestora aprova. Aqui você acompanha o que está na fila dela.</span>`}
     </div>
     <div class="scroll"><table class="es-tab">
-      <colgroup>${aprov?'<col style="width:44px">':""}<col style="width:52px"><col style="width:104px"><col><col style="width:170px"><col style="width:120px"><col style="width:108px"><col style="width:130px"><col style="width:120px"></colgroup>
-      <thead><tr>${aprov?`<th><input type="checkbox" id="es-todos" aria-label="Selecionar todos" ${sel.length===L.length?"checked":""}></th>`:""}<th>Nº</th><th>Lançamento</th><th>Descrição</th><th>Conta contábil</th><th class="num">Valor</th><th>Vencimento</th><th>Status</th><th>Lançado por</th></tr></thead>
+      <colgroup>${aprov?'<col style="width:44px">':""}<col style="width:44px"><col style="width:96px"><col style="width:150px"><col><col style="width:150px"><col style="width:110px"><col style="width:100px"><col style="width:108px"><col style="width:104px"></colgroup>
+      <thead><tr>${aprov?`<th><input type="checkbox" id="es-todos" aria-label="Selecionar todos" ${sel.length===L.length?"checked":""}></th>`:""}<th>Nº</th><th>Lançamento</th><th>Centro de custo</th><th>Descrição</th><th>Conta contábil</th><th class="num">Valor</th><th>Vencimento</th><th>Status</th><th>Lançado por</th></tr></thead>
       <tbody>${L.map(c=>`<tr data-id="${c.id}" class="${UI.sel.has(c.id)?"sel":""}">
         ${aprov?`<td><input type="checkbox" data-sel="${c.id}" ${UI.sel.has(c.id)?"checked":""} aria-label="Selecionar compromisso ${c.numero}"></td>`:""}
-        <td class="mono">${c.numero}</td><td>${fmtD(c.data_lancamento)}</td>
+        <td class="mono">${c.numero}</td><td>${fmtD(c.data_lancamento)}</td><td>${ccCel(c)}</td>
         <td><b>${esc(c.descricao)}</b><div class="sub">${esc(fornDe(c.fornecedor_id).nome)}${c.numero_nf?` · NF ${esc(c.numero_nf)}`:""}</div></td>
         <td>${contaCel(c)}</td><td class="num"><b>${brl(c.valor_total)}</b></td><td>${vencCel(c)}</td>
         <td><span class="pill warn">Aguardando</span></td><td class="note">${esc(c.lancado_por_email.split("@")[0])}</td></tr>`).join("")}</tbody>
@@ -514,7 +518,7 @@ function renderConsulta(){
     <input type="search" id="cp-busca" placeholder="Buscar fornecedor, descrição, NF ou nº" value="${esc(UI.busca)}" aria-label="Buscar">
     <select id="cp-st" aria-label="Status"><option value="">Todos os status</option>${Object.entries(ST).filter(([k])=>k!=="rascunho").map(([k,v])=>`<option value="${k}" ${UI.fSt===k?"selected":""}>${v.t}</option>`).join("")}</select>
     <span class="note" id="cp-count"></span></div>
-    <div class="scroll"><table><thead><tr><th>Nº</th><th>Lançamento</th><th>Fornecedor</th><th>Descrição</th><th class="num">Valor</th><th>Próx. pagamento</th><th>Status</th></tr></thead><tbody id="cp-tbody"></tbody></table></div></div>`;
+    <div class="scroll"><table><thead><tr><th>Nº</th><th>Lançamento</th><th>Centro de custo</th><th>Fornecedor</th><th>Descrição</th><th class="num">Valor</th><th>Próx. pagamento</th><th>Status</th></tr></thead><tbody id="cp-tbody"></tbody></table></div></div>`;
   $("#cp-busca").oninput = e=>{ UI.busca = e.target.value; tabelaComp(); };
   $("#cp-st").onchange = e=>{ UI.fSt = e.target.value; tabelaComp(); };
   tabelaComp();
