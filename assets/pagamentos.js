@@ -168,6 +168,9 @@ async function carregar(){
     D.comp.forEach(c=>{ c.rateio = (c.rateio||[]).sort((a,b)=>a.id-b.id); c.parcelas = (c.parcelas||[]).sort((a,b)=>a.numero-b.numero); c.historico = (c.historico||[]).sort((a,b)=>a.em.localeCompare(b.em)); });
     if (!D.cc.length) setStatus("Os centros de custo e as contas ainda não foram carregados. Rode o arquivo <b>migracao-07b-plano-de-contas.sql</b> no SQL Editor do Supabase.","warn"); else setStatus("");
     render(); contadorEsteira();
+    const ed = new URLSearchParams(location.search).get("editar");
+    if (ed && !UI._editou){ UI._editou = true; const c = D.comp.find(x=>x.id===ed); history.replaceState(null,"",location.pathname);
+      if (c && ["rascunho","devolvido","aguardando"].includes(c.status) && (isAdmin() || (D.papel==="lancador" && c.lancado_por===D.uid))) formCompromisso(c); else if (c) abrirDetalhe(c.id); }
   }catch(e){ setStatus(explicarErro(e, "Não foi possível carregar os dados."),"bad"); }
   finally{ UI.loading = false; b.disabled = false; b.textContent = "Atualizar"; }
 }

@@ -112,3 +112,5 @@ body.tema-portal{font-weight:500;font-size:14.5px}
 .atv-tab td{overflow-wrap:anywhere}
 .tema-portal a.btn{color:var(--ink);text-decoration:none}
 .tema-portal a.btn.primary{color:#fff}
+.fat-g{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px}
+.fat-h{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}

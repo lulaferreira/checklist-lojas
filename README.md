@@ -446,3 +446,12 @@ Na aba **Compromissos** (administrador e lançador):
 - **Plano de ação → coluna Técnico:** "Direcionar" cria a ordem de serviço (técnico, prazo, orientação) e abre o WhatsApp com a mensagem pronta. Situações: enviado, visualizado, problema reportado, aguardando conferência, devolvido, aprovado, cancelado. Na conferência o administrador ajusta o valor e aprova (o item vira "Concluído" com o valor e o técnico como prestador) ou devolve com motivo.
 - **Painel do técnico (`tecnico.html#t=...`)**, sem login: link pessoal + PIN (4 últimos dígitos do celular, pedido uma vez por aparelho; 8 erros bloqueiam por 30 min). Lista "Meus serviços", detalhe com fotos da vistoria e endereço, concluir (fotos + valor + observação) e reportar problema.
 - **Banco:** `supabase/migracao-10-tecnicos.sql` (tabelas `tecnicos`, `os_tecnico`, bucket `servicos`). **Edge Function `tecnico`** valida o acesso e envia e-mail (facilities@) para Luiz e Willian quando o técnico visualiza, reporta problema ou conclui.
+
+---
+
+## Atualização 17: faturamento dos serviços de técnicos (checklist → pagamentos)
+
+- **Aba "A faturar"** no painel do checklist: serviços de técnicos aprovados e ainda não faturados, agrupados por técnico. "Gerar compromisso" cria um **rascunho** no sistema de pagamentos: fornecedor = técnico, rateio por centro de custo da loja (`lojas.centro_custo`), conta 05.01.00.019, fotos de antes e depois copiadas como anexos, descrição com a descrição dos centros de custo (padrão do financeiro), vencimento provisório em 10 dias. O botão "Abrir no pagamentos" abre o rascunho para conferir, informar NF/vencimento e enviar para aprovação (`pagamentos.html?editar=ID`).
+- Item faturado fica ligado ao compromisso (`os_tecnico.compromisso_id`); se o compromisso for reprovado ou excluído, volta para "A faturar". O painel do técnico mostra a situação do pagamento.
+- Cada técnico tem um pré-cadastro de fornecedor (`tecnicos.fornecedor_id`); CPF/CNPJ e PIX/dados bancários são completados em Pagamentos → Cadastros.
+- Banco: `supabase/migracao-11-faturamento-tecnicos.sql`.

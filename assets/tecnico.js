@@ -48,7 +48,7 @@ function lista(){
     return `<button class="tec-it ${venc||i.status==="devolvido"?"alerta":i.novo?"novo":""}" data-id="${i.id}">
       <span class="tec-it-h"><b>${esc(i.loja)}</b>${selo}</span><span>${esc(i.item_texto)}</span>
       ${i.status==="devolvido"&&i.motivo_devolucao?`<span class="tec-mot">"${esc(i.motivo_devolucao)}"</span>`:""}
-      ${["conferencia","aprovado"].includes(i.status) ? `<span class="note">${i.status==="aprovado"?"Aprovado":"Valor enviado"}: ${brl(i.valor_aprovado ?? i.valor_informado)}</span>` : `<span class="note">Prazo: ${fmtD(i.prazo)}</span>`}</button>`; };
+      ${["conferencia","aprovado"].includes(i.status) ? `<span class="note">${i.status==="aprovado"?"Aprovado":"Valor enviado"}: ${brl(i.valor_aprovado ?? i.valor_informado)}${i.status==="aprovado"?` · pagamento ${esc(i.pagamento||"a lançar")}`:""}</span>` : `<span class="note">Prazo: ${fmtD(i.prazo)}</span>`}</button>`; };
   $("#v-lista").innerHTML = `
     <div class="tec-kpis"><div><b>${fazer.length}</b><span>A fazer</span></div><div><b style="color:${atr?"var(--bad)":"inherit"}">${atr}</b><span>Atrasado</span></div><div><b>${conf.length}</b><span>Em conferência</span></div></div>
     ${fazer.length ? fazer.map(card).join("") : `<div class="tec-card" style="text-align:center"><b>Tudo em dia!</b><p class="note" style="margin:4px 0 0">Você não tem serviços pendentes agora.</p></div>`}

@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
 
   switch (String(b.acao)) {
     case "entrar": {
-      const desde = new Date(Date.now() - 15 * 864e5).toISOString();
+      const desde = new Date(Date.now() - 45 * 864e5).toISOString();
       const { data: os } = await sb.from("os_tecnico").select("*").eq("tecnico_id", t.id).or(`status.in.(${ATIVOS.join(",")}),and(status.eq.aprovado,decidido_em.gte.${desde})`).order("prazo", { ascending: true, nullsFirst: false });
       const lista = os ?? [];
       const nomes = [...new Set(lista.map((o) => o.loja))];
@@ -76,6 +76,10 @@ Deno.serve(async (req) => {
         const out: Record<string, string> = {}; const p = [...new Set(paths.filter(Boolean))]; if (!p.length) return out;
         const { data } = await sb.storage.from(bucket).createSignedUrls(p, 6 * 3600); (data ?? []).forEach((d) => { if (d.signedUrl && d.path) out[d.path] = d.signedUrl; }); return out;
       };
+      const cids = [...new Set(lista.map((o) => o.compromisso_id).filter(Boolean))];
+      const { data: comps } = cids.length ? await sb.from("compromissos").select("id,status").in("id", cids) : { data: [] };
+      const PAG: Record<string, string> = { rascunho: "em lançamento", aguardando: "em aprovação", devolvido: "em lançamento", aprovado: "aprovado", pago: "pago", reprovado: "em análise" };
+      const pagDe = (id: string | null) => { const c = (comps ?? []).find((x) => x.id === id); return c ? PAG[c.status] ?? c.status : null; };
       const fv = await assinar("fotos", lista.flatMap((o) => o.fotos_vistoria ?? []));
       const fs = await assinar("servicos", lista.flatMap((o) => o.fotos ?? []));
       return json({
@@ -85,7 +89,7 @@ Deno.serve(async (req) => {
           const end = l ? [[l.logradouro, l.numero].filter(Boolean).join(", "), l.complemento, l.bairro, [l.cidade, l.uf].filter(Boolean).join("/")].filter(Boolean).join(" · ") : "";
           return { id: o.id, loja: o.loja, endereco: end, item: o.item, item_texto: o.item_texto, obs_vistoria: o.obs_vistoria, urgencia: o.urgencia, orientacao: o.orientacao, prazo: o.prazo,
             status: o.status, novo: o.novo, motivo_devolucao: o.motivo_devolucao, valor_informado: o.valor_informado, valor_aprovado: o.valor_aprovado, observacao: o.observacao,
-            problema_tipo: o.problema_tipo, problema_texto: o.problema_texto, concluido_em: o.concluido_em,
+            problema_tipo: o.problema_tipo, problema_texto: o.problema_texto, concluido_em: o.concluido_em, pagamento: pagDe(o.compromisso_id),
             fotos_vistoria: (o.fotos_vistoria ?? []).map((p: string) => fv[p]).filter(Boolean), fotos: (o.fotos ?? []).map((p: string) => fs[p]).filter(Boolean) };
         }),
       });

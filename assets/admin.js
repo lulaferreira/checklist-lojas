@@ -59,7 +59,7 @@ $("#f-senha").addEventListener("submit", async e=>{
   history.replaceState(null,"",location.pathname);
   setStatus("Senha alterada.","ok"); entrar();
 });
-$("#btn-sair").onclick = async ()=>{ await sb.auth.signOut(); S.rows=[]; S.acoes={}; ["geral","plano","gastos","tecnicos"].forEach(t=>$("#t-"+t).innerHTML=""); setStatus(""); show("login"); };
+$("#btn-sair").onclick = async ()=>{ await sb.auth.signOut(); S.rows=[]; S.acoes={}; ["geral","plano","gastos","faturar","tecnicos"].forEach(t=>$("#t-"+t).innerHTML=""); setStatus(""); show("login"); };
 $("#btn-atualizar").onclick = ()=>carregar();
 
 async function entrar(){
@@ -80,10 +80,10 @@ document.querySelectorAll(".tabs [data-tab]").forEach(b=>b.onclick = ()=>abrirAb
 function abrirAba(t){
   S.tab = t;
   document.querySelectorAll(".tabs [data-tab]").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab===t));
-  for (const id of ["geral","plano","gastos","tecnicos"]) $("#t-"+id).hidden = id!==t;
+  for (const id of ["geral","plano","gastos","faturar","tecnicos"]) $("#t-"+id).hidden = id!==t;
   render();
 }
-function render(){ if (S.tab==="geral") renderGeral(); else if (S.tab==="plano") renderPlano(); else if (S.tab==="tecnicos") renderTecnicos(); else renderGastos(); }
+function render(){ if (S.tab==="geral") renderGeral(); else if (S.tab==="plano") renderPlano(); else if (S.tab==="tecnicos") renderTecnicos(); else if (S.tab==="faturar") renderFaturar(); else renderGastos(); }
 
 /* ---------- Dados ---------- */
 async function carregar(){

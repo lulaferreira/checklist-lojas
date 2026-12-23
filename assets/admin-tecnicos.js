@@ -20,6 +20,16 @@ async function carregarTecnicos(){
   const [t, o] = await Promise.all([sb.from("tecnicos").select("*").order("nome"), sb.from("os_tecnico").select("*").order("enviado_em",{ascending:false}).limit(5000)]);
   if (t.error){ S.semTecnicos = true; return; }
   S.tecs = t.data||[]; S.osTodas = o.data||[]; S.os = {};
+  const cids = [...new Set(S.osTodas.map(x=>x.compromisso_id).filter(Boolean))], fids = [...new Set(S.tecs.map(x=>x.fornecedor_id).filter(Boolean))];
+  const [cp, fo, lj] = await Promise.all([
+    cids.length ? sb.from("compromissos").select("id,numero,status").in("id", cids) : {data:[]},
+    fids.length ? sb.from("fornecedores").select("id,nome,documento,pix,banco,conta").in("id", fids) : {data:[]},
+    sb.from("lojas").select("nome,centro_custo")]);
+  S.comp = Object.fromEntries((cp.data||[]).map(c=>[c.id,c])); S.forn = Object.fromEntries((fo.data||[]).map(f=>[f.id,f]));
+  S.lojaCC = Object.fromEntries((lj.data||[]).map(l=>[l.nome,l.centro_custo]));
+  const ccs = [...new Set(Object.values(S.lojaCC).filter(Boolean))];
+  const cc = ccs.length ? await sb.from("centros_custo").select("codigo,descricao").in("codigo", ccs) : {data:[]};
+  S.ccDesc = Object.fromEntries((cc.data||[]).map(c=>[c.codigo,c.descricao]));
   for (const x of S.osTodas){ const k = keyOf(x.checklist_id, x.item); if (x.status!=="cancelado" && !S.os[k]) S.os[k] = x; }
 }
 function celTecnico(k){
@@ -30,6 +40,8 @@ function celTecnico(k){
     return `<button class="btn small" data-dir="${esc(k)}">Direcionar</button>`;
   }
   const [t,c] = OS_ST[o.status]||[o.status,""];
+  if (o.status==="aprovado" && o.compromisso_id){ const cp = S.comp[o.compromisso_id]; const ct = cp ? (COMP_ST[cp.status]||cp.status) : "faturado";
+    return `<button class="linkbtn" data-os="${o.id}" style="text-align:left"><span class="pill st-ok">Faturado${cp?` nº ${cp.numero}`:""}</span><div class="note" style="margin-top:3px">${esc(ct)}</div></button>`; }
   return `<button class="linkbtn" data-os="${o.id}" style="text-align:left"><span class="pill ${c}">${t}</span><div class="note" style="margin-top:3px">${esc(tecDe(o.tecnico_id).nome)}</div></button>`;
 }
 $("#t-plano").addEventListener("click", e=>{
@@ -166,4 +178,95 @@ function formTecnico(t){
   $("#tec-novolink") && ($("#tec-novolink").onclick = async ()=>{ const novo = Array.from(crypto.getRandomValues(new Uint8Array(24))).map(b=>b.toString(16).padStart(2,"0")).join("");
     const { error } = await sb.from("tecnicos").update({ token:novo }).eq("id", t.id);
     if (error){ msg.textContent = "Não foi possível gerar."; return; } await carregarTecnicos(); fecharDlgT(); renderTecnicos(); setStatus(`Novo link gerado para ${esc(t.nome)}. Clique em "Enviar link" para mandar ao técnico.`,"ok"); });
+}
+
+/* ---------- Aba: A faturar (serviços aprovados → compromisso de pagamento) ---------- */
+const COMP_ST = { rascunho:"Rascunho no pagamentos", aguardando:"Aguardando aprovação", aprovado:"Pagamento aprovado", pago:"Pago", reprovado:"Reprovado", devolvido:"Devolvido para ajuste" };
+const CONTA_PADRAO = "05.01.00.019";
+const PAG_URL = location.pathname.replace(/[^/]*$/,"") + "pagamentos.html";
+S.fatSel = new Set();
+const aFaturar = o => o.status==="aprovado" && (!o.compromisso_id || S.comp[o.compromisso_id]?.status==="reprovado");
+function renderFaturar(){
+  const el = $("#t-faturar");
+  if (S.semTecnicos){ el.innerHTML = `<div class="empty">Cadastro de técnicos indisponível.</div>`; return; }
+  const L = S.osTodas.filter(aFaturar), grupos = {};
+  L.forEach(o=>(grupos[o.tecnico_id] ||= []).push(o));
+  [...S.fatSel].forEach(id=>{ if (!L.some(o=>o.id===id)) S.fatSel.delete(id); });
+  const fat = S.osTodas.filter(o=>o.status==="aprovado" && o.compromisso_id && !aFaturar(o)).slice(0,30);
+  const fornOk = f => f && f.documento && (f.pix || (f.banco && f.conta));
+  el.innerHTML = `<div class="panel"><div class="sec-h"><h3>A faturar</h3></div>
+    <p class="note" style="margin-top:0">Serviços de técnicos aprovados que ainda não viraram pagamento. Marque os itens de um técnico e clique em "Gerar compromisso": o lançamento é criado como <b>rascunho</b> no sistema de pagamentos, com o rateio por loja, a conta ${CONTA_PADRAO} e as fotos de antes e depois. Lá você confere, anexa a NF e envia para aprovação.</p>
+    ${!L.length ? `<div class="empty">Nenhum serviço aprovado aguardando faturamento.</div>` : Object.entries(grupos).map(([tid, os])=>{
+      const t = tecDe(tid), f = S.forn[t.fornecedor_id], sel = os.filter(o=>S.fatSel.has(o.id)), tot = sel.reduce((s,o)=>s+Number(o.valor_aprovado||0),0);
+      return `<div class="fat-g"><div class="fat-h"><div><b>${esc(t.nome)}</b> <span class="note">· ${os.length} serviço(s) · ${brl(os.reduce((s,o)=>s+Number(o.valor_aprovado||0),0))}</span>
+          ${fornOk(f) ? "" : `<div class="note" style="color:var(--warn)">Pré-cadastro de fornecedor: falta ${f?.documento?"":"CPF/CNPJ"}${!f?.documento && !(f?.pix||f?.conta)?" e ":""}${(f?.pix||f?.conta)?"":"PIX/dados bancários"}. Complete em Pagamentos → Cadastros → Fornecedores.</div>`}</div>
+        <button class="btn primary small" data-gerar="${tid}" ${sel.length?"":"disabled"}>Gerar compromisso${sel.length?` (${sel.length} · ${brl(tot)})`:""}</button></div>
+        <table class="plano"><thead><tr><th style="width:36px"><input type="checkbox" data-todos="${tid}" ${sel.length===os.length?"checked":""} aria-label="Selecionar todos de ${esc(t.nome)}"></th><th>Loja</th><th>Item</th><th>Centro de custo</th><th>Aprovado em</th><th class="num">Valor</th></tr></thead><tbody>
+        ${os.map(o=>{ const cc = S.lojaCC[o.loja]; return `<tr><td><input type="checkbox" data-fsel="${o.id}" ${S.fatSel.has(o.id)?"checked":""} aria-label="Selecionar"></td><td>${esc(o.loja)}</td><td><span class="mono muted">${esc(o.item)}</span> ${esc(o.item_texto)}${o.compromisso_id?'<div class="note" style="color:var(--bad)">compromisso anterior reprovado</div>':""}</td>
+          <td>${cc?`<span class="mono">${esc(cc)}</span><div class="note">${esc(S.ccDesc[cc]||"")}</div>`:'<span class="pill pr-alta">definir</span>'}</td><td>${o.decidido_em?new Date(o.decidido_em).toLocaleDateString("pt-BR"):"—"}</td><td class="num"><b>${brl(o.valor_aprovado)}</b></td></tr>`; }).join("")}</tbody></table></div>`; }).join("")}
+    </div>
+    ${fat.length ? `<div class="panel"><div class="sec-h"><h3>Faturados recentemente</h3></div><table class="plano"><thead><tr><th>Técnico</th><th>Loja</th><th>Item</th><th class="num">Valor</th><th>Pagamento</th></tr></thead><tbody>
+      ${fat.map(o=>{ const cp = S.comp[o.compromisso_id]; return `<tr><td>${esc(tecDe(o.tecnico_id).nome)}</td><td>${esc(o.loja)}</td><td>${esc(o.item_texto)}</td><td class="num">${brl(o.valor_aprovado)}</td><td>${cp?`<a href="${PAG_URL}?editar=${cp.id}">nº ${cp.numero}</a> · ${esc(COMP_ST[cp.status]||cp.status)}`:"faturado"}</td></tr>`; }).join("")}</tbody></table></div>` : ""}`;
+  el.querySelectorAll("[data-fsel]").forEach(c=>c.onchange = ()=>{ c.checked ? S.fatSel.add(c.dataset.fsel) : S.fatSel.delete(c.dataset.fsel); renderFaturar(); });
+  el.querySelectorAll("[data-todos]").forEach(c=>c.onchange = ()=>{ grupos[c.dataset.todos].forEach(o=> c.checked ? S.fatSel.add(o.id) : S.fatSel.delete(o.id)); renderFaturar(); });
+  el.querySelectorAll("[data-gerar]").forEach(b=>b.onclick = ()=>gerarCompromisso(b.dataset.gerar, grupos[b.dataset.gerar].filter(o=>S.fatSel.has(o.id))));
+}
+async function gerarCompromisso(tid, os){
+  if (!os.length) return;
+  const { data:papel } = await sb.rpc("pg_papel");
+  if (!["admin","lancador"].includes(papel)){ setStatus("Seu usuário não pode lançar compromissos no sistema de pagamentos.","bad"); return; }
+  const t = tecDe(tid);
+  if (!t.fornecedor_id){ setStatus(`O técnico ${esc(t.nome)} não está ligado a um fornecedor. Fale com o administrador.`,"bad"); return; }
+  const semCC = [...new Set(os.filter(o=>!S.lojaCC[o.loja]).map(o=>o.loja))];
+  if (semCC.length){ await definirCCs(semCC); if (semCC.some(l=>!S.lojaCC[l])) return; }
+  const tot = Math.round(os.reduce((s,o)=>s+Number(o.valor_aprovado||0),0)*100)/100;
+  const porCC = {}; os.forEach(o=>{ const cc = S.lojaCC[o.loja]; porCC[cc] = Math.round(((porCC[cc]||0) + Number(o.valor_aprovado||0))*100)/100; });
+  abrirDlgT(`<div class="dlg-h"><h2>Gerar compromisso</h2><button class="btn small" data-close>Fechar</button></div>
+    <div class="dlg-b"><p style="margin-top:0">Fornecedor: <b>${esc(t.nome)}</b> · ${os.length} serviço(s) · total <b>${brl(tot)}</b></p>
+      <table class="plano"><thead><tr><th>Centro de custo</th><th>Conta</th><th class="num">Valor</th></tr></thead><tbody>${Object.entries(porCC).map(([cc,v])=>`<tr><td><span class="mono">${esc(cc)}</span> ${esc(S.ccDesc[cc]||"")}</td><td class="mono">${CONTA_PADRAO}</td><td class="num">${brl(v)}</td></tr>`).join("")}</tbody></table>
+      <p class="note">O lançamento será criado como <b>rascunho</b> no sistema de pagamentos, com as fotos de antes e depois anexadas e vencimento provisório em 10 dias. Lá você confere, informa NF e vencimento, anexa a nota e envia para a aprovação.</p></div>
+    <div class="dlg-f"><span class="note" id="gc-msg" style="margin-right:auto"></span><button class="btn" data-close>Cancelar</button><button class="btn primary" id="gc-ok">Gerar rascunho</button></div>`);
+  $("#gc-ok").onclick = async ()=>{ const b = $("#gc-ok"), msg = $("#gc-msg"); b.disabled = true;
+    try{
+      const { data:{ session } } = await sb.auth.getSession(); const uid = session.user.id, pasta = `${uid}/${crypto.randomUUID()}`;
+      const copiar = async (bucket, paths, pref) => { const out = [];
+        for (const p of paths){ const { data } = await sb.storage.from(bucket).createSignedUrl(p, 600); if (!data?.signedUrl) continue;
+          const blob = await (await fetch(data.signedUrl)).blob(); const dest = `${pasta}/${pref}-${out.length+1}-${Date.now()}.jpg`;
+          const up = await sb.storage.from("pagamentos").upload(dest, blob, { contentType: blob.type || "image/jpeg" }); if (!up.error) out.push(dest); }
+        return out; };
+      msg.textContent = "Copiando fotos…";
+      const antes = await copiar("fotos", os.flatMap(o=>o.fotos_vistoria||[]).slice(0,20), "antes");
+      const depois = await copiar("servicos", os.flatMap(o=>o.fotos||[]).slice(0,20), "depois");
+      const venc = new Date(); venc.setDate(venc.getDate()+10);
+      const nomeCC = o => S.ccDesc[S.lojaCC[o.loja]] || o.loja;   // descrição do centro de custo = padrão do financeiro
+      const lojas = [...new Set(os.map(nomeCC))];
+      const desc = `[Checklist] ${t.nome} – ${os.length} serviço(s): ${lojas.join(", ")}`.slice(0,300) + "\n" + os.map(o=>`• ${nomeCC(o)}: ${o.item_texto} (${brl(o.valor_aprovado)})`).join("\n");
+      msg.textContent = "Criando o lançamento…";
+      const { data:id, error } = await sb.rpc("pg_salvar_compromisso", { p: { fornecedor_id:t.fornecedor_id, descricao:desc.slice(0,2000), numero_nf:"", valor_total:tot, forma_pagamento:"PIX", enviar:false,
+        nf_path:null, boleto_path:null, fotos_antes:antes, fotos_depois:depois,
+        rateio:Object.entries(porCC).map(([cc,v])=>({ centro_custo:cc, conta_contabil:CONTA_PADRAO, valor:v })),
+        parcelas:[{ vencimento:venc.toLocaleDateString("en-CA"), valor:tot }] } });
+      if (error) throw error;
+      const up = await sb.from("os_tecnico").update({ compromisso_id:id }).in("id", os.map(o=>o.id)); if (up.error) throw up.error;
+      os.forEach(o=>S.fatSel.delete(o.id)); await carregarTecnicos(); renderFaturar();
+      abrirDlgT(`<div class="dlg-h"><h2>Rascunho criado</h2><button class="btn small" data-close>Fechar</button></div>
+        <div class="dlg-b"><div class="alert ok">Compromisso de <b>${brl(tot)}</b> para <b>${esc(t.nome)}</b> criado como rascunho no sistema de pagamentos.</div><p>Próximo passo: abrir o lançamento, conferir, informar a NF e o vencimento, anexar a nota e clicar em <b>Enviar para aprovação</b>.</p></div>
+        <div class="dlg-f"><button class="btn" data-close>Depois</button><a class="btn primary" href="${PAG_URL}?editar=${id}">Abrir no pagamentos</a></div>`);
+    }catch(e){ console.error(e); b.disabled = false; const m = String(e?.message||"");
+      msg.style.color = "var(--bad)"; msg.textContent = /RATEIO_INVALIDO/.test(m) ? "Algum centro de custo ou a conta não está liberado para lançamento no pagamentos." : /SEM_PERMISSAO/.test(m) ? "Sem permissão para lançar no pagamentos." : "Não foi possível gerar: " + m; }
+  };
+}
+async function definirCCs(lojas){
+  const { data } = await sb.from("centros_custo").select("codigo,descricao").eq("analitico", true).eq("ativo", true).order("codigo");
+  return new Promise(res=>{
+    abrirDlgT(`<form id="f-cc"><div class="dlg-h"><h2>Centro de custo da loja</h2><button type="button" class="btn small" data-close>Fechar</button></div>
+      <div class="dlg-b"><p style="margin-top:0">Escolha o centro de custo de cada loja. A escolha fica gravada para as próximas vezes.</p><div class="fgrid">
+      ${lojas.map((l,i)=>`<label class="wall">${esc(l)}<select name="cc${i}"><option value="">Selecione…</option>${(data||[]).map(c=>`<option value="${esc(c.codigo)}">${esc(c.codigo)} - ${esc(c.descricao)}</option>`).join("")}</select></label>`).join("")}</div></div>
+      <div class="dlg-f"><span class="note" id="cc-msg" style="margin-right:auto"></span><button type="button" class="btn" data-close>Cancelar</button><button class="btn primary" type="submit">Gravar e continuar</button></div></form>`);
+    dlgT.addEventListener("close", ()=>res(), { once:true });
+    $("#f-cc").addEventListener("submit", async e=>{ e.preventDefault(); const f = e.target;
+      for (let i=0;i<lojas.length;i++){ const v = f["cc"+i].value; if (!v){ $("#cc-msg").textContent = "Escolha o centro de custo de todas as lojas."; return; }
+        const { error } = await sb.from("lojas").update({ centro_custo:v }).eq("nome", lojas[i]); if (error){ $("#cc-msg").textContent = "Não foi possível gravar: " + error.message; return; } S.lojaCC[lojas[i]] = v; const d = (data||[]).find(c=>c.codigo===v); if (d) S.ccDesc[v] = d.descricao; }
+      fecharDlgT(); });
+  });
 }
