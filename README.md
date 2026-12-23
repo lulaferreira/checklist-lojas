@@ -455,3 +455,9 @@ Na aba **Compromissos** (administrador e lançador):
 - Item faturado fica ligado ao compromisso (`os_tecnico.compromisso_id`); se o compromisso for reprovado ou excluído, volta para "A faturar". O painel do técnico mostra a situação do pagamento.
 - Cada técnico tem um pré-cadastro de fornecedor (`tecnicos.fornecedor_id`); CPF/CNPJ e PIX/dados bancários são completados em Pagamentos → Cadastros.
 - Banco: `supabase/migracao-11-faturamento-tecnicos.sql`.
+
+---
+
+## Atualização 18: contador de ocorrências atendidas
+
+Aba **Gastos e relatórios** do painel do checklist ganhou o bloco **"Ocorrências atendidas"**: ocorrências solucionadas (itens concluídos em todos os checklists, inclusive vistorias antigas), em aberto (vistoria mais recente de cada loja), índice de atendimento, solucionadas via técnicos, e tabelas por regional (`lojas.regional`) e por loja com barras. Respeita os filtros de loja, área e urgência; "De/Até" conta as solucionadas pela data de conclusão.

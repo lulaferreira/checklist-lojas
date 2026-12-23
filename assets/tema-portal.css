@@ -114,3 +114,9 @@ body.tema-portal{font-weight:500;font-size:14.5px}
 .tema-portal a.btn.primary{color:#fff}
 .fat-g{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px}
 .fat-h{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.oc-bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--sunk)}
+.oc-s{background:#1d7a4b;display:block}.oc-a{background:var(--pt-laranja);display:block;opacity:.75}
+.oc-leg{display:flex;gap:16px;font-size:12.5px;color:var(--muted);margin-bottom:8px}
+.oc-leg i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.oc-h{margin:0 0 6px;font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.oc-tab td{vertical-align:middle}

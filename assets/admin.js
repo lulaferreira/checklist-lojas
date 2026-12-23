@@ -91,12 +91,12 @@ async function carregar(){
   const b = $("#btn-atualizar"); b.disabled = true; b.textContent = "Atualizando…";
   try{
     const [lj, ck, ac] = await Promise.all([
-      sb.from("lojas").select("nome").eq("ativa", true).order("nome"),
+      sb.from("lojas").select("nome,regional").eq("ativa", true).order("nome"),
       sb.from("checklists").select("id,created_at,loja,supervisor,respostas,total_problemas,nota").order("created_at",{ascending:false}).limit(5000),
       sb.from("acoes").select("*").limit(20000)
     ]);
     if (lj.error || ck.error) throw (lj.error || ck.error);
-    S.lojas = lj.data.map(l=>l.nome);
+    S.lojas = lj.data.map(l=>l.nome); S.regional = Object.fromEntries(lj.data.map(l=>[l.nome, l.regional||"Sem regional"]));
     S.rows = ck.data;
     S.semTabelaAcoes = !!ac.error;
     S.acoes = {}; (ac.data||[]).forEach(a=>{ S.acoes[keyOf(a.checklist_id,a.item)] = a; });
@@ -338,6 +338,8 @@ function renderGastos(){
     <button class="btn small" id="fg-exp" style="align-self:flex-end">Exportar relatório (CSV)</button>
   </div></div>
 
+  ${blocoAtendidas()}
+
   <div class="kpis">
     <div class="kpi"><span class="eyebrow">Valor total das ações</span><div class="v">${brl(total)}</div><span class="s">${L.length} ação(ões) no filtro</span></div>
     <div class="kpi"><span class="eyebrow">Gasto (concluído)</span><div class="v" style="color:var(--ok)">${brl(gasto)}</div><span class="s">${L.filter(r=>r.status==="concluido").length} serviço(s) concluído(s)</span></div>
@@ -368,6 +370,31 @@ function renderGastos(){
   $("#bar-dim").onchange = e=>{ S.bar.dim = e.target.value; renderGastos(); };
   el.querySelectorAll("[data-met]").forEach(b=>b.onclick = ()=>{ S[b.dataset.met].met = b.dataset.v; renderGastos(); });
   desenharGraficos(L);
+}
+// Ocorrências atendidas: itens solucionados (histórico de todos os checklists) x em aberto (situação atual)
+function blocoAtendidas(){
+  const f = S.fg, reg = l => (S.regional||{})[l] || "Sem regional";
+  const passa = x => (!f.loja || x.s.loja===f.loja) && (!f.cat || String(x.q.cat)===f.cat) && (!f.urg || x.a.urg===f.urg);
+  const sol = problemas(S.rows).filter(x=>x.acao.status==="concluido" && passa(x) && (!f.de || (x.acao.data_conclusao||"")>=f.de) && (!f.ate || (x.acao.data_conclusao||"")<=f.ate));
+  const ab = problemas(ultimos()).filter(x=>x.acao.status!=="concluido" && passa(x));
+  const tec = sol.filter(x=>S.os && S.os[keyOf(x.s.id,x.q.id)]?.status==="aprovado").length;
+  const mesAtual = new Date().toLocaleDateString("en-CA").slice(0,7), noMes = sol.filter(x=>(x.acao.data_conclusao||"").startsWith(mesAtual)).length;
+  const pct = (a,b) => a+b ? Math.round(a/(a+b)*100) : 0;
+  const agrupa = fn => { const g = {}; sol.forEach(x=>{ const k = fn(x); (g[k] ||= {k,sol:0,ab:0}).sol++; }); ab.forEach(x=>{ const k = fn(x); (g[k] ||= {k,sol:0,ab:0}).ab++; }); return Object.values(g).sort((a,b)=>b.sol-a.sol || b.ab-a.ab || a.k.localeCompare(b.k,"pt-BR")); };
+  const porReg = agrupa(x=>reg(x.s.loja)), porLoja = agrupa(x=>x.s.loja), max = Math.max(1, ...porReg.map(r=>r.sol+r.ab)), maxL = Math.max(1, ...porLoja.map(r=>r.sol+r.ab));
+  const barra = (r, m) => `<div class="oc-bar" title="${r.sol} solucionada(s), ${r.ab} em aberto"><span class="oc-s" style="width:${r.sol/m*100}%"></span><span class="oc-a" style="width:${r.ab/m*100}%"></span></div>`;
+  const tab = (arr, m, comReg) => `<div class="scroll"><table class="plano oc-tab"><thead><tr><th>${comReg?"Loja":"Regional"}</th>${comReg?"<th>Regional</th>":""}<th class="num">Solucionadas</th><th class="num">Em aberto</th><th class="num">% atendido</th><th style="width:38%"></th></tr></thead><tbody>
+    ${arr.map(r=>`<tr><td><b>${esc(r.k)}</b></td>${comReg?`<td>${esc(reg(r.k))}</td>`:""}<td class="num"><b>${r.sol}</b></td><td class="num">${r.ab}</td><td class="num">${pct(r.sol,r.ab)}%</td><td>${barra(r,m)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">Sem ocorrências no filtro.</td></tr>`}</tbody></table></div>`;
+  return `<div class="panel oc-painel" style="margin-bottom:16px"><div class="sec-h"><h3>Ocorrências atendidas</h3><span class="note">Itens solucionados em todos os checklists${f.de||f.ate?" no período (data de conclusão)":""} · em aberto = situação atual</span></div>
+    <div class="kpis" style="margin-bottom:14px">
+      <div class="kpi k-verde"><span class="eyebrow">Ocorrências solucionadas</span><div class="v" style="color:var(--ok)">${sol.length}</div><span class="s">${noMes} neste mês</span></div>
+      <div class="kpi k-laranja"><span class="eyebrow">Em aberto</span><div class="v">${ab.length}</div><span class="s">aguardando solução</span></div>
+      <div class="kpi"><span class="eyebrow">Índice de atendimento</span><div class="v">${pct(sol.length, ab.length)}%</div><span class="s">solucionadas ÷ (solucionadas + abertas)</span></div>
+      <div class="kpi"><span class="eyebrow">Via técnicos</span><div class="v">${tec}</div><span class="s">solucionadas por OS de técnico</span></div>
+    </div>
+    <div class="oc-leg"><span><i class="oc-s"></i>Solucionadas</span><span><i class="oc-a"></i>Em aberto</span></div>
+    <h4 class="oc-h">Por regional</h4>${tab(porReg, max, false)}<h4 class="oc-h" style="margin-top:18px">Por loja</h4>${tab(porLoja, maxL, true)}
+  </div>`;
 }
 function tabelaResumo(L, dim){
   const g = {};
