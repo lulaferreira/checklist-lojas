@@ -461,3 +461,10 @@ Na aba **Compromissos** (administrador e lançador):
 ## Atualização 18: contador de ocorrências atendidas
 
 Aba **Gastos e relatórios** do painel do checklist ganhou o bloco **"Ocorrências atendidas"**: ocorrências solucionadas (itens concluídos em todos os checklists, inclusive vistorias antigas), em aberto (vistoria mais recente de cada loja), índice de atendimento, solucionadas via técnicos, e tabelas por regional (`lojas.regional`) e por loja com barras. Respeita os filtros de loja, área e urgência; "De/Até" conta as solucionadas pela data de conclusão.
+
+---
+
+## Atualização 19: filtros nos pagamentos, nova ordem das abas e módulo Orçamento
+
+- **Pagamentos:** abas na ordem Cadastro · Compromissos · Esteira de aprovação · Dashboard (abre em Compromissos). Filtros de período (lançamento ou vencimento), regional, loja (pelo centro de custo da loja no rateio) e fornecedor em Compromissos, Consultar compromissos e Esteira. Dashboard sem o quadro "Por fornecedor".
+- **Módulo Orçamento (`orcamento.html`, só administrador):** abas Orçamento (cadastro), Análise de orçamento e Dashboard (orçado x realizado por grupo de conta, por regional e maiores estouros). O realizado vem dos compromissos aprovados/pagos (regime de caixa). Reaproveita `assets/pagamentos.js` com `window.MODULO = "orcamento"`. Cartão próprio no Facilities Facinho.

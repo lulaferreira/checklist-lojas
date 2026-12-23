@@ -7,6 +7,7 @@ const ICON = {
   painel:    ic('<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17"/><path d="M8 20V9"/><path d="M11.5 13.5h5"/><path d="M11.5 16.5h3"/>'),
   contratos: ic('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/>'),
   pagamentos:ic('<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>'),
+  orcamento:ic('<path d="M4 19V5"/><path d="M4 19h16"/><rect x="7" y="11" width="3" height="6" rx="1"/><rect x="12" y="7" width="3" height="10" rx="1"/><path d="M17 9l3-3"/>'),
   atividades:ic('<path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M3.5 6l1.5 1.5L7.5 5"/><path d="M3.5 12l1.5 1.5L7.5 11"/><circle cx="5" cy="18" r="1.3"/>')
 };
 const seta = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
@@ -21,6 +22,7 @@ const S = {
   painel:{ href:"admin.html", t:"Painel do checklist", d:"Resultados das vistorias, plano de ação e gastos por loja.", ir:"Abrir painel" },
   contratos:{ href:"contratos.html", t:"Contratos de locação", d:"Contratos, aditivos, garantias, minutas e relatórios das lojas.", ir:"Abrir contratos" },
   pagamentos:{ href:"pagamentos.html", t:"Aprovação de pagamentos", d:"Lançamentos, esteira de aprovação, orçamento e envio ao financeiro.", ir:"Abrir pagamentos" },
+  orcamento:{ href:"orcamento.html", t:"Orçamento", d:"Orçamento por conta e centro de custo, orçado x realizado e relatórios.", ir:"Abrir orçamento" },
   atividades:{ href:"atividades.html", t:"Gestão de atividades", d:"Demandas do setor com prazo, andamento, fotos e validação.", ir:"Abrir atividades" }
 };
 function card(k, {nums=null, bloq=false}={}){
@@ -36,7 +38,7 @@ async function montar(){
   const { data:{ session } } = await sb.auth.getSession();
   if (!session){
     $("#hero-user").hidden = true; $("#v-login").hidden = false;
-    $("#cards").innerHTML = card("checklist") + ["painel","contratos","pagamentos","atividades"].map(k=>card(k,{bloq:true})).join("");
+    $("#cards").innerHTML = card("checklist") + ["painel","contratos","pagamentos","orcamento","atividades"].map(k=>card(k,{bloq:true})).join("");
     return;
   }
   $("#v-login").hidden = true; $("#hero-user").hidden = false; $("#hu-email").textContent = session.user.email;
@@ -69,6 +71,16 @@ async function montar(){
       return ["pagamentos", [{v:ag.length, l:"aguardando aprovação"},{txt:brl(ag.reduce((t,c)=>t+Number(c.valor_total),0)), l:"valor na esteira"},{v:venc, l:"vencidos na esteira", alerta:true}]];
     })());
   }
+  if (papel==="admin"){
+    tarefas.push((async()=>{
+      const ano = new Date().getFullYear();
+      const [o, c] = await Promise.all([sb.from("orcamentos").select("valor").eq("ano", ano).limit(20000),
+        sb.from("compromissos").select("status,parcelas:compromisso_parcelas(valor,vencimento,pago,pago_em)").in("status",["aprovado","pago"])]);
+      const orc = (o.data||[]).reduce((t,x)=>t+Number(x.valor||0),0);
+      const real = (c.data||[]).flatMap(x=>x.parcelas||[]).filter(p=>String(p.pago&&p.pago_em?p.pago_em:p.vencimento).startsWith(String(ano))).reduce((t,p)=>t+Number(p.valor||0),0);
+      return ["orcamento", [{txt:brl(orc), l:`orçado em ${ano}`},{txt:brl(real), l:"realizado no ano"},{txt:orc?Math.round(real/orc*100)+"%":"—", l:"execução"}]];
+    })());
+  }
   if (atvPapel){
     tarefas.push((async()=>{
       const { data } = await sb.from("atividades").select("status,prazo,responsavel");
@@ -80,6 +92,7 @@ async function montar(){
   const porK = Object.fromEntries(res.filter(Boolean));
   for (const k of ["painel","contratos"]) if (isAdmin) partes.push(card(k,{nums:porK[k]}));
   if (papel) partes.push(card("pagamentos",{nums:porK.pagamentos}));
+  if (papel==="admin") partes.push(card("orcamento",{nums:porK.orcamento}));
   if (atvPapel) partes.push(card("atividades",{nums:porK.atividades}));
   $("#cards").innerHTML = partes.join("");
   if (!isAdmin && !papel && !atvPapel) setStatus("Seu usuário ainda não tem acesso aos sistemas restritos. Fale com o setor de Facilities.","warn");

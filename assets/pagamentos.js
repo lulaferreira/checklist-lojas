@@ -135,17 +135,20 @@ async function entrar(){
   if (error){ show("login"); setStatus(explicarErro(error, "Não foi possível verificar seu acesso."),"bad"); return; }
   if (!papel){ await sb.auth.signOut(); show("login"); setStatus("Seu usuário não tem acesso ao sistema de pagamentos. Peça para ser incluído na tabela pg_perfis.","bad"); return; }
   D.papel = papel; $("#navlinks").hidden = !isAdmin();
-  const abas = isAdmin() ? [["compromissos","Compromissos"],["esteira","Esteira de aprovação"],["cadastro","Cadastro"],["orcamento","Orçamento"],["analise","Análise de orçamento"],["dashboard","Dashboard"]]
+  const ORC = window.MODULO==="orcamento";
+  if (ORC && !isAdmin()){ show("login"); setStatus("O módulo de orçamento é restrito ao administrador. <a href=\"./\">Voltar ao início</a>.","bad"); return; }
+  const abas = ORC ? [["orcamento","Orçamento"],["analise","Análise de orçamento"],["orcdash","Dashboard"]]
+    : isAdmin() ? [["cadastro","Cadastro"],["compromissos","Compromissos"],["esteira","Esteira de aprovação"],["dashboard","Dashboard"]]
     : isLanc() ? [["compromissos","Meus compromissos"],["fornecedores","Fornecedores"]] : [["esteira","Esteira de aprovação"],["consulta","Consultar compromissos"]];
   $("#tabs").innerHTML = abas.map(([k,l])=>`<button role="tab" data-tab="${k}">${l}${k==="esteira"?'<span class="cont" id="cont-esteira" hidden></span>':""}</button>`).join("");
   $("#tabs").querySelectorAll("[data-tab]").forEach(b=>b.onclick = ()=>abrirAba(b.dataset.tab));
-  UI.tab = abas[0][0]; setStatus(""); show("app"); abrirAba(UI.tab); carregar();
+  UI.tab = (!ORC && isAdmin()) ? "compromissos" : abas[0][0]; setStatus(""); show("app"); abrirAba(UI.tab); carregar();
 }
 function abrirAba(t){ UI.tab = t; $("#tabs").querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab===t)); render(); }
 function render(){
   Object.values(UI.charts).forEach(c=>c.destroy()); UI.charts = {};
   ({compromissos:renderCompromissos, esteira:renderEsteira, consulta:renderConsulta, cadastro:renderCadastro, fornecedores:()=>renderFornecedores($("#conteudo")),
-    orcamento:renderOrcamento, analise:renderAnalise, dashboard:renderDashboard})[UI.tab]();
+    orcamento:renderOrcamento, analise:renderAnalise, dashboard:renderDashboard, orcdash:renderOrcDash})[UI.tab]();
 }
 
 /* ---------- dados ---------- */
@@ -159,6 +162,8 @@ async function carregar(){
       sb.from("fornecedores").select("*").order("nome"),
       sb.from("compromissos").select("*, rateio:compromisso_rateio(*), parcelas:compromisso_parcelas(*), historico:compromisso_historico(*)").order("numero",{ascending:false}).limit(5000)
     ];
+    const lj = await sb.from("lojas").select("nome,regional,centro_custo").eq("ativa", true).order("nome");
+    D.lojas = (lj.data||[]).filter(l=>l.centro_custo);
     if (isAdmin()) qs.push(sb.from("orcamentos").select("*").limit(20000));
     const r = await Promise.all(qs);
     const erro = r.find(x=>x.error);
@@ -185,6 +190,7 @@ function contadorEsteira(){ const el = $("#cont-esteira"); if (!el) return; cons
    COMPROMISSOS (administrador vê todos; lançador vê os próprios)
    ===================================================================== */
 function renderCompromissos(){
+  UI._fb = barraFiltros(renderCompromissos);
   const el = $("#conteudo"), L = D.comp, hoje = hojeISO(), lim30 = addMonthsISO(hoje,1);
   const cont = s => L.filter(c=>c.status===s).length;
   const aPagar = L.filter(c=>c.status==="aprovado").flatMap(c=>c.parcelas.filter(p=>!p.pago));
@@ -196,7 +202,7 @@ function renderCompromissos(){
     <div class="kpi"><span class="eyebrow">Para ajustar</span><div class="v" style="color:${ajustar?"var(--bad)":"var(--ink)"}">${ajustar}</div><span class="s">devolvidos ou reprovados</span></div>
     <div class="kpi"><span class="eyebrow">Aprovado a pagar</span><div class="v">${brl(aPagar.reduce((t,p)=>t+Number(p.valor),0))}</div><span class="s">${aPagar.filter(p=>p.vencimento<=lim30).length} parcela(s) nos próximos 30 dias</span></div>
   </div>
-  <div class="panel"><div class="toolbar">
+  <div class="panel">${UI._fb.html}<div class="toolbar">
     <input type="search" id="cp-busca" placeholder="Buscar fornecedor, descrição, NF ou nº" value="${esc(UI.busca)}" aria-label="Buscar">
     <select id="cp-st" aria-label="Status"><option value="">Todos os status</option>${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${UI.fSt===k?"selected":""}>${v.t}</option>`).join("")}</select>
     <span class="note" id="cp-count"></span>
@@ -208,6 +214,7 @@ function renderCompromissos(){
   </div>`;
   $("#cp-busca").oninput = e=>{ UI.busca = e.target.value; tabelaComp(); };
   $("#cp-st").onchange = e=>{ UI.fSt = e.target.value; tabelaComp(); };
+  UI._fb.bind();
   $("#cp-novo").onclick = ()=>formCompromisso(null);
   $("#cp-modelo").onclick = async ()=>{ const b = $("#cp-modelo"); b.disabled = true; b.textContent = "Gerando…";
     try{ await gerarModeloImportacao(); }catch(e){ console.error(e); setStatus("Não foi possível gerar o modelo. Tente de novo.","bad"); }
@@ -215,10 +222,38 @@ function renderCompromissos(){
   $("#cp-importar").onchange = async e=>{ const file = e.target.files[0]; e.target.value = ""; if (file) importarPlanilha(file); };
   tabelaComp();
 }
+/* ---------- filtros (Compromissos, Consulta e Esteira) ---------- */
+UI.f = { de:"", ate:"", base:"lancamento", loja:"", reg:"", forn:"" };
+function filtrar(L){
+  const f = UI.f, ccLoja = f.loja ? (D.lojas||[]).find(l=>l.nome===f.loja)?.centro_custo : null;
+  const ccsReg = f.reg ? new Set((D.lojas||[]).filter(l=>l.regional===f.reg).map(l=>l.centro_custo)) : null;
+  return L.filter(c=>{
+    if (f.forn && c.fornecedor_id!==f.forn) return false;
+    if (ccLoja && !c.rateio.some(r=>r.centro_custo===ccLoja)) return false;
+    if (ccsReg && !c.rateio.some(r=>ccsReg.has(r.centro_custo))) return false;
+    if (f.de || f.ate){
+      const datas = f.base==="vencimento" ? c.parcelas.map(p=>p.vencimento) : [c.data_lancamento];
+      if (!datas.some(d=>d && (!f.de || d>=f.de) && (!f.ate || d<=f.ate))) return false; }
+    return true; });
+}
+function barraFiltros(onChange){
+  const f = UI.f, regs = [...new Set((D.lojas||[]).map(l=>l.regional).filter(Boolean))].sort();
+  const ativos = [f.de,f.ate,f.loja,f.reg,f.forn].filter(Boolean).length;
+  const html = `<div class="ctl-row filt-row">
+    <label>Período por<select id="ff-base"><option value="lancamento" ${f.base==="lancamento"?"selected":""}>Data de lançamento</option><option value="vencimento" ${f.base==="vencimento"?"selected":""}>Data de vencimento</option></select></label>
+    <label>De<input type="date" id="ff-de" value="${f.de}"></label><label>Até<input type="date" id="ff-ate" value="${f.ate}"></label>
+    <label>Regional<select id="ff-reg"><option value="">Todas</option>${regs.map(r=>`<option ${f.reg===r?"selected":""}>${esc(r)}</option>`).join("")}</select></label>
+    <label>Loja<select id="ff-loja" style="max-width:230px"><option value="">Todas</option>${(D.lojas||[]).filter(l=>!f.reg||l.regional===f.reg).map(l=>`<option ${f.loja===l.nome?"selected":""}>${esc(l.nome)}</option>`).join("")}</select></label>
+    <label>Fornecedor<select id="ff-forn" style="max-width:230px"><option value="">Todos</option>${D.forn.map(x=>`<option value="${x.id}" ${f.forn===x.id?"selected":""}>${esc(x.nome)}</option>`).join("")}</select></label>
+    ${ativos?`<button class="btn small" id="ff-limpar" style="align-self:flex-end">Limpar filtros (${ativos})</button>`:""}</div>`;
+  const bind = ()=>{ [["#ff-base","base"],["#ff-de","de"],["#ff-ate","ate"],["#ff-reg","reg"],["#ff-loja","loja"],["#ff-forn","forn"]].forEach(([id,k])=>{ const e = $(id); if (e) e.onchange = ev=>{ UI.f[k] = ev.target.value; if (k==="reg") UI.f.loja = ""; onChange(); }; });
+    const l = $("#ff-limpar"); if (l) l.onclick = ()=>{ UI.f = { de:"", ate:"", base:"lancamento", loja:"", reg:"", forn:"" }; onChange(); }; };
+  return { html, bind };
+}
 function tabelaComp(){
   const q = UI.busca.trim().toLowerCase();
-  const L = D.comp.filter(c=>(!UI.fSt || c.status===UI.fSt) && (!q || `${c.numero} ${fornDe(c.fornecedor_id).nome} ${c.descricao} ${c.numero_nf||""}`.toLowerCase().includes(q)));
-  $("#cp-count").textContent = `${L.length} compromisso(s)`;
+  const L = filtrar(D.comp).filter(c=>(!UI.fSt || c.status===UI.fSt) && (!q || `${c.numero} ${fornDe(c.fornecedor_id).nome} ${c.descricao} ${c.numero_nf||""}`.toLowerCase().includes(q)));
+  $("#cp-count").textContent = `${L.length} compromisso(s) · ${brl(L.reduce((t,c)=>t+Number(c.valor_total),0))}`;
   $("#cp-tbody").innerHTML = L.length ? L.map(c=>{ const p = proxParcela(c); return `<tr class="click" data-id="${c.id}">
     <td class="mono">${c.numero}</td><td>${fmtD(c.data_lancamento)}</td><td style="min-width:150px">${ccCel(c)}</td><td style="min-width:340px"><b>${esc(c.descricao)}</b><div class="note">${esc(fornDe(c.fornecedor_id).nome)}${c.numero_nf?` · NF ${esc(c.numero_nf)}`:""}</div></td><td class="num">${brl(c.valor_total)}</td>
     <td>${p?fmtD(p.vencimento):'<span class="muted">—</span>'}${c.parcelas.length>1?`<div class="note">${c.parcelas.filter(x=>x.pago).length}/${c.parcelas.length} pagas</div>`:""}</td>
@@ -602,7 +637,8 @@ async function importarPlanilha(file){
    ESTEIRA DE APROVAÇÃO
    ===================================================================== */
 function renderEsteira(){
-  const el = $("#conteudo"), hoje = hojeISO(), L = D.comp.filter(c=>c.status==="aguardando").sort((a,b)=>(proxParcela(a)?.vencimento||"9").localeCompare(proxParcela(b)?.vencimento||"9"));
+  const fb = barraFiltros(renderEsteira), totAg = D.comp.filter(c=>c.status==="aguardando").length;
+  const el = $("#conteudo"), hoje = hojeISO(), L = filtrar(D.comp).filter(c=>c.status==="aguardando").sort((a,b)=>(proxParcela(a)?.vencimento||"9").localeCompare(proxParcela(b)?.vencimento||"9"));
   [...UI.sel].forEach(id=>{ if (!L.some(c=>c.id===id)) UI.sel.delete(id); });
   const sel = L.filter(c=>UI.sel.has(c.id)), aprov = isAprov(), totSel = sel.reduce((t,c)=>t+Number(c.valor_total),0);
   const urg = L.filter(c=>{ const p = proxParcela(c); return p && p.vencimento<=addDaysISO(hoje,7); }).length;
@@ -618,8 +654,9 @@ function renderEsteira(){
     <div class="kpi k-vermelho"><span class="eyebrow">Vencidos ou em até 7 dias</span><div class="v" style="color:${urg?"var(--bad)":"var(--ink)"}">${urg}</div><span class="s">priorize estes</span></div>
     <div class="kpi"><span class="eyebrow">Aprovados hoje</span><div class="v">${D.comp.filter(c=>c.decidido_em && c.decidido_em.slice(0,10)===hoje && ["aprovado","pago"].includes(c.status)).length}</div><span class="s">${aprov?"por você":"pela gestora"}</span></div>
   </div>
-  <div class="panel">
-    ${!L.length ? `<div class="empty">Nenhum pagamento aguardando aprovação.</div>` : `
+  <div class="panel">${fb.html}
+    ${totAg && L.length<totAg ? `<p class="note" style="margin:0 0 8px">Mostrando ${L.length} de ${totAg} pagamento(s) aguardando, pelo filtro.</p>` : ""}
+    ${!L.length ? `<div class="empty">${totAg ? "Nenhum pagamento aguardando para este filtro." : "Nenhum pagamento aguardando aprovação."}</div>` : `
     <div class="es-bar">
       ${aprov ? `<span class="note" id="es-info">${sel.length ? `<b>${sel.length}</b> selecionado(s) · <b>${brl(totSel)}</b>` : "Marque os pagamentos que deseja aprovar."}</span>
         <button class="btn primary" id="es-aprovar" style="margin-left:auto" ${sel.length?"":"disabled"}>Aprovar selecionados</button>`
@@ -638,6 +675,7 @@ function renderEsteira(){
     <p class="note" style="margin:10px 0 0">Clique na linha para ver rateio, parcelas e anexos. Depois de aprovado, o pagamento sai desta lista e fica disponível em ${aprov?"Consultar compromissos":"Compromissos"}.</p>`}
     <span class="note" id="es-msg"></span>
   </div>`;
+  fb.bind();
   el.querySelectorAll("tr[data-id]").forEach(row=>row.onclick = e=>{ if (e.target.closest("[data-sel]")) return; abrirDetalhe(row.dataset.id); });
   el.querySelectorAll("[data-sel]").forEach(cb=>{ cb.onclick = e=>e.stopPropagation(); cb.onchange = ()=>{ cb.checked ? UI.sel.add(cb.dataset.sel) : UI.sel.delete(cb.dataset.sel); renderEsteira(); }; });
   $("#es-todos") && ($("#es-todos").onchange = e=>{ L.forEach(c=> e.target.checked ? UI.sel.add(c.id) : UI.sel.delete(c.id)); renderEsteira(); });
@@ -651,15 +689,15 @@ function renderEsteira(){
   });
 }
 function renderConsulta(){
-  const el = $("#conteudo");
-  el.innerHTML = `<div class="panel"><div class="toolbar">
+  const el = $("#conteudo"), fb = barraFiltros(renderConsulta);
+  el.innerHTML = `<div class="panel">${fb.html}<div class="toolbar">
     <input type="search" id="cp-busca" placeholder="Buscar fornecedor, descrição, NF ou nº" value="${esc(UI.busca)}" aria-label="Buscar">
     <select id="cp-st" aria-label="Status"><option value="">Todos os status</option>${Object.entries(ST).filter(([k])=>k!=="rascunho").map(([k,v])=>`<option value="${k}" ${UI.fSt===k?"selected":""}>${v.t}</option>`).join("")}</select>
     <span class="note" id="cp-count"></span></div>
     <div class="scroll"><table><thead><tr><th>Nº</th><th>Lançamento</th><th>Centro de custo</th><th>Descrição</th><th class="num">Valor</th><th>Próx. pagamento</th><th>Status</th></tr></thead><tbody id="cp-tbody"></tbody></table></div></div>`;
   $("#cp-busca").oninput = e=>{ UI.busca = e.target.value; tabelaComp(); };
   $("#cp-st").onchange = e=>{ UI.fSt = e.target.value; tabelaComp(); };
-  tabelaComp();
+  fb.bind(); tabelaComp();
 }
 
 /* =====================================================================
@@ -827,6 +865,54 @@ function lancamentosRealizados(incluirAguardando){
 }
 
 /* =====================================================================
+   DASHBOARD DO ORÇAMENTO (módulo orcamento.html)
+   ===================================================================== */
+UI.od = { ano:new Date().getFullYear(), ate:new Date().getMonth()+1, reg:"" };
+function renderOrcDash(){
+  const el = $("#conteudo"), a = UI.od;
+  const regDe = cc => (D.lojas||[]).find(l=>l.centro_custo===cc)?.regional || (String(cc).startsWith("03.03") ? "Lojas (outras)" : "Matriz e áreas de apoio");
+  const passa = cc => !a.reg || regDe(cc)===a.reg;
+  const orc = D.orc.filter(o=>o.ano===a.ano && o.mes<=a.ate && passa(o.centro_custo));
+  const real = lancamentosRealizados(false).filter(l=>l.ano===a.ano && l.mes<=a.ate && passa(l.cc));
+  const O = r2(orc.reduce((t,x)=>t+Number(x.valor),0)), R = r2(real.reduce((t,x)=>t+x.valor,0));
+  const pct = (r,o) => o ? Math.round(r/o*100) : null;
+  const grp = (arrO, arrR, kO, kR, nome) => { const g = {};
+    arrO.forEach(x=>{ const k = kO(x); (g[k] ||= {k, nome:nome(k), o:0, r:0}).o += Number(x.valor); });
+    arrR.forEach(x=>{ const k = kR(x); (g[k] ||= {k, nome:nome(k), o:0, r:0}).r += x.valor; });
+    return Object.values(g).map(x=>({...x, o:r2(x.o), r:r2(x.r)})); };
+  const porReg = grp(orc, real, x=>regDe(x.centro_custo), x=>regDe(x.cc), k=>k).sort((x,y)=>y.o-x.o || y.r-x.r);
+  const porCC = grp(orc, real, x=>x.centro_custo, x=>x.cc, ccNome);
+  const estouros = porCC.filter(x=>x.r>x.o).sort((x,y)=>(y.r-y.o)-(x.r-x.o)).slice(0,10);
+  const porGrupo = grp(orc, real, x=>x.conta_contabil.split(".").slice(0,2).join("."), x=>x.conta.split(".").slice(0,2).join("."), ctNome).sort((x,y)=>y.o-x.o);
+  const barra = (r,o) => { const p = o ? Math.min(100, r/o*100) : (r?100:0), cor = !o ? "var(--muted)" : r/o>1 ? "var(--bad)" : r/o>0.85 ? "var(--warn)" : "var(--ok)";
+    return `<span style="white-space:nowrap"><span style="display:inline-block;width:80px;height:8px;background:var(--sunk);border-radius:99px;overflow:hidden;vertical-align:middle"><i style="display:block;height:100%;width:${p}%;background:${cor}"></i></span> <span class="mono">${pct(r,o)==null?"—":pct(r,o)+"%"}</span></span>`; };
+  const tab = (arr, t) => `<div class="scroll"><table><thead><tr><th>${t}</th><th class="num">Orçado</th><th class="num">Realizado</th><th class="num">Saldo</th><th>Execução</th></tr></thead><tbody>${arr.map(x=>`<tr><td>${esc(x.nome)}</td><td class="num">${brl(x.o)}</td><td class="num">${brl(x.r)}</td><td class="num" style="color:${x.o-x.r<0?"var(--bad)":"inherit"}">${brl(x.o-x.r)}</td><td>${barra(x.r,x.o)}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">Sem dados.</td></tr>'}</tbody></table></div>`;
+  const regs = [...new Set([...(D.lojas||[]).map(l=>l.regional).filter(Boolean), "Matriz e áreas de apoio"])].sort();
+  el.innerHTML = `<div class="panel" style="margin-bottom:16px"><div class="ctl-row">
+      <label>Ano<select id="od-ano">${[a.ano-1,a.ano,a.ano+1].map(y=>`<option ${y===a.ano?"selected":""}>${y}</option>`).join("")}</select></label>
+      <label>Até o mês<select id="od-ate">${MESES_C.map((m,i)=>`<option value="${i+1}" ${a.ate===i+1?"selected":""}>${m}</option>`).join("")}</select></label>
+      <label>Regional<select id="od-reg"><option value="">Todas</option>${regs.map(r=>`<option ${a.reg===r?"selected":""}>${esc(r)}</option>`).join("")}</select></label></div>
+      <p class="note" style="margin:8px 0 0">Realizado vem do sistema de pagamentos (compromissos aprovados e pagos, regime de caixa, rateado por centro de custo e conta).</p></div>
+    <div class="kpis">
+      <div class="kpi"><span class="eyebrow">Orçado (jan a ${MESES_C[a.ate-1].toLowerCase()})</span><div class="v">${brl(O)}</div><span class="s">${a.reg?esc(a.reg):"todas as regionais"}</span></div>
+      <div class="kpi k-laranja"><span class="eyebrow">Realizado</span><div class="v" style="color:${O&&R>O?"var(--bad)":"var(--ink)"}">${brl(R)}</div><span class="s">${pct(R,O)==null?"sem orçamento":pct(R,O)+"% do orçado"}</span></div>
+      <div class="kpi"><span class="eyebrow">Saldo</span><div class="v" style="color:${O-R<0?"var(--bad)":"var(--ok)"}">${brl(O-R)}</div><span class="s">orçado − realizado</span></div>
+      <div class="kpi k-vermelho"><span class="eyebrow">Centros acima do orçado</span><div class="v" style="color:${estouros.length?"var(--bad)":"var(--ink)"}">${porCC.filter(x=>x.r>x.o).length}</div><span class="s">de ${porCC.length} com movimento</span></div>
+    </div>
+    <div class="panel sec"><div class="sec-h"><h3>Orçado x realizado por grupo de conta</h3></div><div class="chart-box" style="height:260px"><canvas id="ch-od" role="img" aria-label="Orçado e realizado por grupo de conta"></canvas></div></div>
+    <div class="grid2 sec"><div class="panel"><div class="sec-h"><h3>Por regional</h3></div>${tab(porReg,"Regional")}</div>
+      <div class="panel"><div class="sec-h"><h3>Maiores estouros</h3><span class="note">centros de custo acima do orçado</span></div>${tab(estouros,"Centro de custo")}</div></div>`;
+  $("#od-ano").onchange = e=>{ UI.od.ano = +e.target.value; renderOrcDash(); };
+  $("#od-ate").onchange = e=>{ UI.od.ate = +e.target.value; renderOrcDash(); };
+  $("#od-reg").onchange = e=>{ UI.od.reg = e.target.value; renderOrcDash(); };
+  if (window.Chart && porGrupo.length) UI.charts.od = new Chart($("#ch-od"), { type:"bar", data:{ labels:porGrupo.map(x=>x.nome.length>28?x.nome.slice(0,27)+"…":x.nome), datasets:[
+      { label:"Orçado", data:porGrupo.map(x=>x.o), backgroundColor:"#11192c", borderRadius:4, maxBarThickness:36, categoryPercentage:0.5, barPercentage:0.9 },
+      { label:"Realizado", data:porGrupo.map(x=>x.r), backgroundColor:"#ea572d", borderRadius:4, maxBarThickness:36, categoryPercentage:0.5, barPercentage:0.9 }] },
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:"bottom" }, tooltip:{ callbacks:{ label:c=>`${c.dataset.label}: ${brl(c.raw)}` } } },
+      scales:{ y:{ beginAtZero:true, ticks:{ maxTicksLimit:5, callback:v=> v>=1000 ? "R$ "+(v/1000).toLocaleString("pt-BR")+" mil" : "R$ "+v } }, x:{ grid:{ display:false } } } } });
+}
+
+/* =====================================================================
    ANÁLISE DE ORÇAMENTO (administrador)
    ===================================================================== */
 function renderAnalise(){
@@ -918,9 +1004,8 @@ function renderDashboard(){
     <div class="panel"><div class="sec-h"><h3>Por centro de custo</h3><span class="note">maiores 12</span></div><div class="chart-box tall" id="box-cc"><canvas id="ch-cc" role="img" aria-label="Gasto por centro de custo"></canvas></div><details style="margin-top:10px"><summary class="note" style="cursor:pointer">Ver tabela completa</summary>${tabela(porCC,"Centro de custo")}</details></div>
     <div class="panel"><div class="sec-h"><h3>Por grupo de conta</h3></div><div class="chart-box" style="height:240px"><canvas id="ch-grupo" role="img" aria-label="Gasto por grupo de conta"></canvas></div><div class="legend" id="lg-grupo"></div></div>
   </div>
-  <div class="grid2 sec">
+  <div class="sec">
     <div class="panel"><div class="sec-h"><h3>Por conta contábil</h3><span class="note">maiores 12</span></div><div class="chart-box tall" id="box-ct"><canvas id="ch-ct" role="img" aria-label="Gasto por conta contábil"></canvas></div><details style="margin-top:10px"><summary class="note" style="cursor:pointer">Ver tabela completa</summary>${tabela(porConta,"Conta contábil")}</details></div>
-    <div class="panel"><div class="sec-h"><h3>Por fornecedor</h3></div>${tabela(porForn,"Fornecedor")}</div>
   </div>` : `<div class="empty">Nenhum gasto aprovado neste período.</div>`}
   <div class="panel sec"><div class="sec-h"><h3>Próximos pagamentos (30 dias)</h3></div>
     ${prox.length ? `<div class="scroll"><table><thead><tr><th>Vencimento</th><th>Fornecedor</th><th>Descrição</th><th>Parcela</th><th class="num">Valor</th></tr></thead><tbody>${prox.map(x=>`<tr class="click" data-id="${x.c.id}"><td>${fmtD(x.p.vencimento)}${x.p.vencimento<hoje?' <span class="pill bad">vencida</span>':""}</td><td>${esc(fornDe(x.c.fornecedor_id).nome)}</td><td>${esc(x.c.descricao)}</td><td>${x.p.numero}/${x.c.parcelas.length}</td><td class="num">${brl(x.p.valor)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Nenhum pagamento aprovado vencendo nos próximos 30 dias.</p>`}</div>`;
