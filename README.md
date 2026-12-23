@@ -428,3 +428,12 @@ O formulário dos supervisores (`index.html`), o painel do checklist (`admin.htm
 Na aba **Compromissos** (administrador e lançador):
 - **Baixar modelo de importação:** gera um .xlsx com as listas atuais de fornecedores, centros de custo e contas (só os liberados para lançamento) e formas de pagamento, com seleção por lista. Um lançamento por planilha: dados do pagamento, datas de pagamento e até 500 linhas de rateio (valor ou %).
 - **Importar planilha:** confere fornecedor, centros de custo, contas, valores e datas. Se houver erro, nada é lançado e aparece a lista do que corrigir (com o número da linha). Se estiver certo, abre o formulário de novo compromisso já preenchido para conferir, anexar NF/boleto e enviar para aprovação.
+
+---
+
+## Atualização 15: Gestão de atividades e painel inicial por perfil
+
+- **`atividades.html`** (exclusivo Luiz e Willian, tabela `atv_membros`): lista com Nº, responsável, tipo, atividade, loja, prioridade, status e prazo; indicadores (abertas, atrasadas, vencem em 7 dias, concluídas no mês); filtros; tarefa aberta com subtarefas e linha do tempo de andamentos (texto, fotos e arquivos no bucket `atividades`). Status: A fazer, Em andamento, Aguardando terceiro, Aguardando validação, Concluída, Cancelada. Só o gestor (Luiz) conclui, cancela, reabre e exclui; a data de conclusão é preenchida sozinha.
+- **Banco:** `supabase/migracao-09-atividades.sql` (já aplicada). Histórico automático de status, prazo e responsável.
+- **E-mails** (Edge Function `notificar-atividades`, conta facilities@): atividade nova para o responsável; pedido de validação para o Luiz; validada ou devolvida para o responsável.
+- **Facilities Facinho:** cada pessoa vê só os cartões que lhe competem. Mariana e Luiza: só pagamentos. Luiz e Willian: checklist, painel, contratos, pagamentos e atividades.

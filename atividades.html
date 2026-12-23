@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gestão de atividades · Facilities Facinho</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/tema-portal.css">
+<link rel="icon" href="assets/logo-portal.png">
+</head>
+<body class="tema-portal">
+<header class="pt-top">
+  <div class="pt-faixa"></div>
+  <div class="pt-bar">
+    <a href="./" class="pt-home" title="Voltar ao início do Facilities Facinho"><img src="assets/logo-portal-branco.png" alt="Portal — início" class="pt-logo"></a>
+    <span class="pt-div" aria-hidden="true"></span>
+    <div class="pt-titulo"><span class="pt-eyebrow">Facilities Facinho · Atividades</span><h1>Gestão de atividades</h1></div>
+    <div class="pt-user" id="userbar" hidden>
+      <nav class="navlinks"><a href="./">Início</a><a href="admin.html">Checklist</a><a href="contratos.html">Contratos</a><a href="pagamentos.html">Pagamentos</a></nav>
+      <span class="pt-email" id="user-email"></span>
+      <button class="btn small" id="btn-atualizar">Atualizar</button>
+      <button class="btn small" id="btn-sair">Sair</button>
+    </div>
+  </div>
+</header>
+<div class="wrap wide" id="wrap">
+  <div id="status"></div>
+  <section id="v-fora" class="panel narrow stack pt-login" hidden>
+    <img src="assets/logo-portal.png" alt="Portal" class="pt-login-logo">
+    <div><h2 id="fora-t">Entre para continuar</h2><p class="lead" id="fora-d">Faça o login pela página inicial do Facilities Facinho.</p></div>
+    <div class="row"><a class="btn primary" href="./">Ir para o início</a></div>
+  </section>
+  <section id="v-app" hidden>
+    <div class="kpis" id="kpis"></div>
+    <div class="panel">
+      <div class="toolbar">
+        <input type="search" id="f-busca" placeholder="Buscar atividade, loja ou nº">
+        <select id="f-resp" aria-label="Responsável"><option value="">Todos os responsáveis</option></select>
+        <select id="f-status" aria-label="Status"></select>
+        <select id="f-tipo" aria-label="Tipo"><option value="">Todos os tipos</option></select>
+        <button class="btn primary" id="btn-nova" style="margin-left:auto">+ Nova atividade</button>
+      </div>
+      <div class="scroll"><table class="atv-tab">
+        <colgroup><col style="width:48px"><col style="width:104px"><col style="width:150px"><col><col style="width:130px"><col style="width:92px"><col style="width:178px"><col style="width:100px"></colgroup>
+        <thead><tr><th>Nº</th><th>Responsável</th><th>Tipo</th><th>Atividade</th><th>Loja</th><th>Prioridade</th><th>Status</th><th>Prazo</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table></div>
+    </div>
+  </section>
+</div>
+<dialog class="dlg" id="dlg"></dialog>
+<datalist id="dl-lojas"></datalist>
+
+<script src="config.js"></script>
+<script src="assets/vendor/supabase-2.58.0.js"></script>
+<script src="assets/checklist.js"></script>
+<script src="assets/atividades.js"></script>
+</body>
+</html>

@@ -75,3 +75,38 @@ body.tema-portal{font-weight:500;font-size:14.5px}
 .tema-portal .eyebrow,.tema-portal th,.pt-eyebrow{font-family:var(--f-body);font-weight:700;letter-spacing:.07em}
 .pt-titulo h1{font-weight:800}
 .pt-home{display:block;line-height:0}
+
+/* Gestão de atividades */
+.tema-portal .kpi.k-verde{border-left-color:#1d7a4b}
+.atv-tab{table-layout:fixed;min-width:960px}
+.atv-tab td{vertical-align:middle}
+.atv-tab tr[data-id]{cursor:pointer}
+.atv-tab tr[data-id]:hover td{background:var(--sunk)}
+.atv-tab tr.atrasada td{background:#fdf3f3}
+.atv-tab tr.fechada td{color:var(--muted)}
+.atv-tab .sub{font-size:12px;color:var(--muted);font-weight:500}
+.atv-tab .venc-atraso,.venc-atraso{color:var(--bad);font-weight:700}
+.pill.st-afazer,.pill.st-cancel,.pill.pr-baixa{background:var(--sunk);color:var(--muted)}
+.pill.st-cancel{text-decoration:line-through}
+.pill.st-andamento{background:#fde9e1;color:#a63a12}
+.pill.st-terceiro{background:#ecebff;color:#4b3fb0}
+.pill.st-validacao{background:#e3eefc;color:#1f5aa6}
+.pill.st-ok{background:#e6f4ec;color:#1d7a4b}
+.pill.pr-alta{background:#fbe3e4;color:#a01016}
+.pill.pr-media{background:#fff4d6;color:#8a6100}
+.atv-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;padding:12px 14px;background:var(--sunk);border-radius:10px}
+.atv-meta>div{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.atv-stsel{padding:6px 8px;font-size:13.5px;font-weight:600;width:auto}
+.atv-desc{white-space:pre-wrap;margin:14px 0 0;line-height:1.55}
+.atv-subi{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+.atv-subi input{width:18px;height:18px;accent-color:var(--pt-laranja);margin:0}
+.atv-subi span{flex:1}.atv-subi .feito{text-decoration:line-through;color:var(--muted)}
+.atv-comp{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.atv-comp textarea{border:0;padding:4px;resize:vertical;font-size:14px;background:transparent}
+.atv-ev{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.atv-ev.sistema{padding:6px 0}
+.atv-av{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;font-size:13px;background:#fde9e1;color:#a63a12}
+.atv-av.ges{background:var(--pt-navy);color:#fff}
+.atv-av.sis{background:var(--sunk);color:var(--muted);width:24px;height:24px;font-size:12px;margin-left:3px}
+.atv-txt{white-space:pre-wrap;margin-top:3px;line-height:1.5}
+.atv-tab td{overflow-wrap:anywhere}

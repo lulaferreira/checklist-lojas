@@ -6,7 +6,8 @@ const ICON = {
   checklist: ic('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M8.5 11l2 2 4-4"/><path d="M8.5 17h7"/>'),
   painel:    ic('<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17"/><path d="M8 20V9"/><path d="M11.5 13.5h5"/><path d="M11.5 16.5h3"/>'),
   contratos: ic('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/>'),
-  pagamentos:ic('<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>')
+  pagamentos:ic('<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>'),
+  atividades:ic('<path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M3.5 6l1.5 1.5L7.5 5"/><path d="M3.5 12l1.5 1.5L7.5 11"/><circle cx="5" cy="18" r="1.3"/>')
 };
 const seta = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const hoje = () => new Date().toLocaleDateString("en-CA");
@@ -19,7 +20,8 @@ const S = {
   checklist:{ href:"checklist.html", t:"Checklist das lojas", d:"Formulário de vistoria estrutural preenchido pelos supervisores nas lojas.", ir:"Preencher checklist", tag:"pub" },
   painel:{ href:"admin.html", t:"Painel do checklist", d:"Resultados das vistorias, plano de ação e gastos por loja.", ir:"Abrir painel" },
   contratos:{ href:"contratos.html", t:"Contratos de locação", d:"Contratos, aditivos, garantias, minutas e relatórios das lojas.", ir:"Abrir contratos" },
-  pagamentos:{ href:"pagamentos.html", t:"Aprovação de pagamentos", d:"Lançamentos, esteira de aprovação, orçamento e envio ao financeiro.", ir:"Abrir pagamentos" }
+  pagamentos:{ href:"pagamentos.html", t:"Aprovação de pagamentos", d:"Lançamentos, esteira de aprovação, orçamento e envio ao financeiro.", ir:"Abrir pagamentos" },
+  atividades:{ href:"atividades.html", t:"Gestão de atividades", d:"Demandas do setor com prazo, andamento, fotos e validação.", ir:"Abrir atividades" }
 };
 function card(k, {nums=null, bloq=false}={}){
   const s = S[k];
@@ -34,15 +36,15 @@ async function montar(){
   const { data:{ session } } = await sb.auth.getSession();
   if (!session){
     $("#hero-user").hidden = true; $("#v-login").hidden = false;
-    $("#cards").innerHTML = card("checklist") + ["painel","contratos","pagamentos"].map(k=>card(k,{bloq:true})).join("");
+    $("#cards").innerHTML = card("checklist") + ["painel","contratos","pagamentos","atividades"].map(k=>card(k,{bloq:true})).join("");
     return;
   }
   $("#v-login").hidden = true; $("#hero-user").hidden = false; $("#hu-email").textContent = session.user.email;
   const nome = (session.user.email.split("@")[0].split(".")[0]||"");
   $("#hero-ola").textContent = `Olá, ${nome.charAt(0).toUpperCase()+nome.slice(1)}! Aqui está o que precisa da sua atenção hoje.`; $("#hero-ola").hidden = false;
-  $("#cards").innerHTML = card("checklist") + ["painel","contratos","pagamentos"].map(k=>card(k)).join("");
-  const [adm, pap] = await Promise.all([sb.rpc("is_admin"), sb.rpc("pg_papel")]);
-  const isAdmin = !!adm.data, papel = pap.data || null, partes = [card("checklist")];
+  $("#cards").innerHTML = '<p class="note">Carregando seus sistemas…</p>';
+  const [adm, pap, atp] = await Promise.all([sb.rpc("is_admin"), sb.rpc("pg_papel"), sb.rpc("atv_papel")]);
+  const isAdmin = !!adm.data, papel = pap.data || null, atvPapel = atp.data || null, partes = isAdmin ? [card("checklist")] : [];
   const tarefas = [];
   if (isAdmin){
     tarefas.push((async()=>{
@@ -67,12 +69,20 @@ async function montar(){
       return ["pagamentos", [{v:ag.length, l:"aguardando aprovação"},{txt:brl(ag.reduce((t,c)=>t+Number(c.valor_total),0)), l:"valor na esteira"},{v:venc, l:"vencidos na esteira", alerta:true}]];
     })());
   }
+  if (atvPapel){
+    tarefas.push((async()=>{
+      const { data } = await sb.from("atividades").select("status,prazo,responsavel");
+      const ab = (data||[]).filter(a=>["a_fazer","em_andamento","aguardando_terceiro","aguardando_validacao"].includes(a.status)), h = hoje();
+      return ["atividades", [{v:ab.length, l:"atividades abertas"},{v:ab.filter(a=>a.prazo && a.prazo<h).length, l:"atrasadas", alerta:true},{v:ab.filter(a=>a.status==="aguardando_validacao").length, l:"aguardando validação"}]];
+    })());
+  }
   const res = await Promise.all(tarefas.map(p=>p.catch(e=>{ console.error(e); return null; })));
   const porK = Object.fromEntries(res.filter(Boolean));
   for (const k of ["painel","contratos"]) if (isAdmin) partes.push(card(k,{nums:porK[k]}));
   if (papel) partes.push(card("pagamentos",{nums:porK.pagamentos}));
+  if (atvPapel) partes.push(card("atividades",{nums:porK.atividades}));
   $("#cards").innerHTML = partes.join("");
-  if (!isAdmin && !papel) setStatus("Seu usuário ainda não tem acesso aos sistemas restritos. Fale com o setor de Facilities.","warn");
+  if (!isAdmin && !papel && !atvPapel) setStatus("Seu usuário ainda não tem acesso aos sistemas restritos. Fale com o setor de Facilities.","warn");
 }
 
 $("#f-login").addEventListener("submit", async e=>{
