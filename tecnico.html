@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Meus serviços · Facilities Facinho</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#11192c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/tema-portal.css">
+<link rel="stylesheet" href="assets/tecnico.css">
+<link rel="icon" href="assets/logo-portal.png">
+<link rel="apple-touch-icon" href="assets/icone-portal.png">
+</head>
+<body class="tema-portal tec">
+<header class="tec-top">
+  <div class="pt-faixa"></div>
+  <div class="tec-bar"><img src="assets/logo-portal-branco.png" alt="Portal" class="tec-logo"><div><span class="tec-eyebrow">Facilities Facinho · Meus serviços</span><b id="tec-ola">Olá!</b></div></div>
+</header>
+<main class="tec-main">
+  <div id="status"></div>
+  <section id="v-pin" class="tec-card" hidden>
+    <h2>Primeiro acesso neste celular</h2>
+    <p class="note">Para sua segurança, digite os <b>4 últimos números do seu celular</b>.</p>
+    <form id="f-pin" class="stack" novalidate>
+      <input id="pin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000" class="tec-pin" aria-label="4 últimos números do celular">
+      <div id="pin-err" class="alert bad" hidden></div>
+      <button class="btn primary tec-btn" type="submit">Entrar</button>
+    </form>
+  </section>
+  <section id="v-erro" class="tec-card" hidden><h2>Link inválido</h2><p class="note" id="erro-txt">Este link não está mais ativo. Peça um link novo ao setor de Facilities.</p></section>
+  <section id="v-lista" hidden></section>
+  <section id="v-item" hidden></section>
+</main>
+<script src="config.js"></script>
+<script src="assets/vendor/supabase-2.58.0.js"></script>
+<script src="assets/checklist.js"></script>
+<script src="assets/tecnico.js"></script>
+</body>
+</html>

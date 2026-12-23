@@ -437,3 +437,12 @@ Na aba **Compromissos** (administrador e lançador):
 - **Banco:** `supabase/migracao-09-atividades.sql` (já aplicada). Histórico automático de status, prazo e responsável.
 - **E-mails** (Edge Function `notificar-atividades`, conta facilities@): atividade nova para o responsável; pedido de validação para o Luiz; validada ou devolvida para o responsável.
 - **Facilities Facinho:** cada pessoa vê só os cartões que lhe competem. Mariana e Luiza: só pagamentos. Luiz e Willian: checklist, painel, contratos, pagamentos e atividades.
+
+---
+
+## Atualização 16: técnicos e ordens de serviço do plano de ação
+
+- **Aba Técnicos** no painel do checklist: cadastro (nome, celular, região, ativo), "Enviar link" pelo WhatsApp, "Copiar link" e "Gerar novo link" (desativa o anterior).
+- **Plano de ação → coluna Técnico:** "Direcionar" cria a ordem de serviço (técnico, prazo, orientação) e abre o WhatsApp com a mensagem pronta. Situações: enviado, visualizado, problema reportado, aguardando conferência, devolvido, aprovado, cancelado. Na conferência o administrador ajusta o valor e aprova (o item vira "Concluído" com o valor e o técnico como prestador) ou devolve com motivo.
+- **Painel do técnico (`tecnico.html#t=...`)**, sem login: link pessoal + PIN (4 últimos dígitos do celular, pedido uma vez por aparelho; 8 erros bloqueiam por 30 min). Lista "Meus serviços", detalhe com fotos da vistoria e endereço, concluir (fotos + valor + observação) e reportar problema.
+- **Banco:** `supabase/migracao-10-tecnicos.sql` (tabelas `tecnicos`, `os_tecnico`, bucket `servicos`). **Edge Function `tecnico`** valida o acesso e envia e-mail (facilities@) para Luiz e Willian quando o técnico visualiza, reporta problema ou conclui.

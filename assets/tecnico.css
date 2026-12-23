@@ -1,0 +1,37 @@
+/* Painel do técnico — celular primeiro */
+.tec{background:var(--bg)}
+.tec-top{background:var(--pt-navy);color:#fff;position:sticky;top:0;z-index:5}
+.tec-bar{display:flex;align-items:center;gap:12px;padding:10px 16px;max-width:640px;margin:0 auto}
+.tec-logo{height:26px;width:auto}
+.tec-bar>div{display:flex;flex-direction:column;border-left:1px solid var(--pt-navy-line);padding-left:12px}
+.tec-bar b{font-size:16px;font-weight:800}
+.tec-eyebrow{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#9aa3b2;font-weight:700}
+.tec-main{max-width:640px;margin:0 auto;padding:14px 14px 40px}
+.tec-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.tec-card h2{font-size:19px;font-weight:800}
+.tec-pin{font-size:30px;letter-spacing:.4em;text-align:center;padding:12px;font-weight:800}
+.tec-btn{width:100%;justify-content:center;padding:13px;font-size:15px}
+.tec-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.tec-kpis div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.tec-kpis b{display:block;font-size:24px;font-weight:800}
+.tec-kpis span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700}
+.tec-it{display:flex;flex-direction:column;gap:3px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;font:inherit;color:var(--ink);cursor:pointer}
+.tec-it.alerta{border-left-color:var(--pt-vermelho)}
+.tec-it.novo{border-left-color:var(--pt-laranja)}
+.tec-it-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tec-it-h b{font-size:15px}
+.tec-mot{color:var(--bad);font-size:13px}
+.pill.tec-novo{background:var(--pt-laranja);color:#fff}
+.tec-sec{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:16px 0 8px}
+.tec-voltar{font-size:15px;font-weight:700;margin-bottom:10px;display:inline-block}
+.tec-eyebrow2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--pt-laranja);font-weight:800}
+.tec-lb{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-top:10px}
+.tec-p{margin:3px 0 0;white-space:pre-wrap;line-height:1.5}
+.tec-fotos{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.tec-fotos img{width:88px;height:88px;object-fit:cover;border-radius:8px;display:block}
+.tec-fotos figure{margin:0;position:relative}
+.tec-fotos figure button{position:absolute;top:3px;right:3px;border:0;background:rgba(0,0,0,.65);color:#fff;border-radius:99px;width:24px;height:24px;font-size:15px;line-height:1;cursor:pointer}
+.tec-in{width:100%;font-size:16px;padding:11px;margin-top:4px}
+.tec-chips{display:flex;flex-wrap:wrap;gap:6px}
+.tec-chip{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:8px 12px;font:inherit;font-size:13.5px;color:var(--ink);cursor:pointer}
+.tec-chip.on{background:var(--pt-laranja);border-color:var(--pt-laranja);color:#fff}

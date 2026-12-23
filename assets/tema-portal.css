@@ -110,3 +110,5 @@ body.tema-portal{font-weight:500;font-size:14.5px}
 .atv-av.sis{background:var(--sunk);color:var(--muted);width:24px;height:24px;font-size:12px;margin-left:3px}
 .atv-txt{white-space:pre-wrap;margin-top:3px;line-height:1.5}
 .atv-tab td{overflow-wrap:anywhere}
+.tema-portal a.btn{color:var(--ink);text-decoration:none}
+.tema-portal a.btn.primary{color:#fff}

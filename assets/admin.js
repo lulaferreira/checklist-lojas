@@ -59,7 +59,7 @@ $("#f-senha").addEventListener("submit", async e=>{
   history.replaceState(null,"",location.pathname);
   setStatus("Senha alterada.","ok"); entrar();
 });
-$("#btn-sair").onclick = async ()=>{ await sb.auth.signOut(); S.rows=[]; S.acoes={}; ["geral","plano","gastos"].forEach(t=>$("#t-"+t).innerHTML=""); setStatus(""); show("login"); };
+$("#btn-sair").onclick = async ()=>{ await sb.auth.signOut(); S.rows=[]; S.acoes={}; ["geral","plano","gastos","tecnicos"].forEach(t=>$("#t-"+t).innerHTML=""); setStatus(""); show("login"); };
 $("#btn-atualizar").onclick = ()=>carregar();
 
 async function entrar(){
@@ -80,10 +80,10 @@ document.querySelectorAll(".tabs [data-tab]").forEach(b=>b.onclick = ()=>abrirAb
 function abrirAba(t){
   S.tab = t;
   document.querySelectorAll(".tabs [data-tab]").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab===t));
-  for (const id of ["geral","plano","gastos"]) $("#t-"+id).hidden = id!==t;
+  for (const id of ["geral","plano","gastos","tecnicos"]) $("#t-"+id).hidden = id!==t;
   render();
 }
-function render(){ if (S.tab==="geral") renderGeral(); else if (S.tab==="plano") renderPlano(); else renderGastos(); }
+function render(){ if (S.tab==="geral") renderGeral(); else if (S.tab==="plano") renderPlano(); else if (S.tab==="tecnicos") renderTecnicos(); else renderGastos(); }
 
 /* ---------- Dados ---------- */
 async function carregar(){
@@ -103,7 +103,9 @@ async function carregar(){
     if (S.semTabelaAcoes) setStatus("A tabela do plano de ação ainda não existe no banco. Rode o arquivo <b>supabase/migracao-02-plano-de-acao.sql</b> no SQL Editor do Supabase para liberar status, valores e o relatório de gastos.","warn");
     else setStatus("");
     await assinarFotos();
+    await carregarTecnicos();
     render();
+    abrirOSdaURL();
     $("#upd").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
   }catch(e){
     setStatus("Não foi possível carregar os resultados. Verifique a internet e clique em Atualizar.","bad");
@@ -220,19 +222,20 @@ function renderPlano(){
       <select id="fp-st" aria-label="Filtrar status"><option value="">Todos os status</option>${STATUS.map(([k,l])=>`<option value="${k}" ${f.st===k?"selected":""}>${l}</option>`).join("")}</select>
       <span class="note" style="align-self:center">${fl.length} ação(ões)</span>
     </div>
-    ${fl.length ? `<div class="scroll"><table class="plano"><thead><tr><th>Urgência</th><th>Loja</th><th>Item</th><th>Observação</th><th>Chamado</th><th>Fotos</th><th>Status</th><th class="num">Valor do serviço</th><th>Prestador</th><th>Previsão</th></tr></thead><tbody>
+    ${fl.length ? `<div class="scroll"><table class="plano"><thead><tr><th>Urgência</th><th>Loja</th><th>Item</th><th>Observação</th><th>Chamado</th><th>Fotos</th><th>Técnico</th><th>Status</th><th class="num">Valor do serviço</th><th>Prestador</th><th>Previsão</th></tr></thead><tbody>
     ${fl.map(x=>{ const k=keyOf(x.s.id,x.q.id), ac=x.acao; return `<tr data-k="${esc(k)}" class="${ac.status==="concluido"?"done":""}">
       <td><span class="pill ${x.a.urg}">${URG_LABEL[x.a.urg]||"–"}</span></td><td>${esc(x.s.loja)}</td>
       <td style="min-width:240px"><span class="mono muted">${x.q.id}</span> ${esc(x.q.t)}<div class="note">${esc(x.q.catNome)}</div></td>
       <td style="min-width:180px">${esc(x.a.obs)}</td><td class="mono">${esc(x.a.chamado)||'<span class="muted">—</span>'}</td>
       <td><div class="ph">${(x.a.fotos||[]).map((p,i)=>S.fotoUrl[p]?`<a href="${esc(S.fotoUrl[p])}" target="_blank" rel="noopener"><img src="${esc(S.fotoUrl[p])}" alt="Foto ${i+1}" loading="lazy"></a>`:"").join("")}</div></td>
+      <td>${celTecnico(k)}</td>
       <td><select class="ctl" data-f="status" data-st="${ac.status}" aria-label="Status" ${ro}>${STATUS.map(([v,l])=>`<option value="${v}" ${ac.status===v?"selected":""}>${l}</option>`).join("")}</select>
         <span class="saved" data-saved>${ac.status==="concluido"&&ac.data_conclusao?"Concluído em "+dataBR(ac.data_conclusao+"T12:00:00"):""}</span></td>
       <td><input class="ctl money" data-f="valor" inputmode="decimal" placeholder="R$ 0,00" value="${ac.valor!=null?brl(ac.valor):""}" aria-label="Valor do serviço" ${ro}></td>
       <td><input class="ctl" data-f="fornecedor" maxlength="120" placeholder="Empresa ou técnico" value="${esc(ac.fornecedor||"")}" aria-label="Prestador" ${ro}></td>
       <td><input class="ctl date" type="date" data-f="data_prevista" value="${ac.data_prevista||""}" aria-label="Data prevista" ${ro}></td>
     </tr>`; }).join("")}
-    <tr class="sum-row"><td colspan="7">Total das ações filtradas</td><td class="num" id="sum-valor">${brl(fl.reduce((t,x)=>t+(Number(x.acao.valor)||0),0))}</td><td colspan="2"></td></tr>
+    <tr class="sum-row"><td colspan="8">Total das ações filtradas</td><td class="num" id="sum-valor">${brl(fl.reduce((t,x)=>t+(Number(x.acao.valor)||0),0))}</td><td colspan="2"></td></tr>
     </tbody></table></div>` : `<p class="muted">Nenhuma ação para este filtro.</p>`}
     <p class="note" style="margin:10px 0 0">As alterações são salvas automaticamente. Ao marcar "Concluído", a data de conclusão é registrada e o item passa a contar como conforme na Visão geral.</p>
   </div>`;

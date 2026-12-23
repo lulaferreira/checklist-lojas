@@ -29,6 +29,7 @@
     <button role="tab" data-tab="geral" aria-selected="true">Visão geral</button>
     <button role="tab" data-tab="plano" aria-selected="false">Plano de ação</button>
     <button role="tab" data-tab="gastos" aria-selected="false">Gastos e relatórios</button>
+    <button role="tab" data-tab="tecnicos" aria-selected="false">Técnicos</button>
   </nav>
 </header>
 <div class="wrap" id="wrap">
@@ -64,13 +65,16 @@
     <div id="t-geral"></div>
     <div id="t-plano" hidden></div>
     <div id="t-gastos" hidden></div>
+    <div id="t-tecnicos" hidden></div>
   </section>
 </div>
+<dialog class="dlg" id="dlg"></dialog>
 
 <script src="config.js"></script>
 <script src="assets/vendor/supabase-2.58.0.js"></script>
 <script src="assets/vendor/chart-4.4.4.umd.js"></script>
 <script src="assets/checklist.js"></script>
 <script src="assets/admin.js"></script>
+<script src="assets/admin-tecnicos.js"></script>
 </body>
 </html>
