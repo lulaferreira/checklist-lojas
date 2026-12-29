@@ -11,8 +11,9 @@ const ST = {
 const FORMAS = ["PIX","Boleto","Transferência","Outro"];
 const MESES_C = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
 const D = { papel:null, uid:null, email:"", cc:[], contas:[], forn:[], comp:[], orc:[] };
-const UI = { tab:null, busca:"", fSt:"", cad:"centros", buscaCad:"", ano:new Date().getFullYear(), orcCC:"", sel:new Set(),
-  an:{ano:new Date().getFullYear(), ate:new Date().getMonth()+1, cc:""},
+const ANO_ORC0 = Math.max(2027, new Date().getFullYear()), ATE_ORC0 = new Date().getFullYear() < ANO_ORC0 ? 12 : new Date().getMonth()+1; /* orçamento vale a partir de 2027 */
+const UI = { tab:null, busca:"", fSt:"", cad:"centros", buscaCad:"", ano:ANO_ORC0, orcCC:"", sel:new Set(),
+  an:{ano:ANO_ORC0, ate:ATE_ORC0, cc:""},
   db:{de:"", ate:"", cc:"", conta:"", forn:"", inclAguard:false}, charts:{}, loading:false };
 
 /* ---------- utilitários ---------- */
@@ -164,7 +165,8 @@ async function carregar(){
     ];
     const lj = await sb.from("lojas").select("nome,regional,centro_custo").eq("ativa", true).order("nome");
     D.lojas = (lj.data||[]).filter(l=>l.centro_custo);
-    if (isAdmin()) qs.push(sb.from("orcamentos").select("*").limit(20000));
+    const lerOrc = async ()=>{ const out = []; for (let i=0;;i+=1000){ const { data, error } = await sb.from("orcamentos").select("*").order("id").range(i, i+999); if (error) return { error }; out.push(...data); if (data.length<1000) return { data:out }; } };
+    if (isAdmin()) qs.push(lerOrc());
     const r = await Promise.all(qs);
     const erro = r.find(x=>x.error);
     if (erro){ setStatus(explicarErro(erro.error, "Não foi possível carregar os dados."),"bad"); return; }
@@ -807,20 +809,24 @@ async function formFornecedor(fo, aoSalvar){
 /* =====================================================================
    ORÇAMENTO (administrador)
    ===================================================================== */
+/* Contas que o módulo Orçamento mostra (definidas pelo Luiz em 29/12/2026) */
+const ORC_CONTAS = new Set(["05.01.00.001","05.01.00.014","05.01.00.019","05.01.00.020","05.01.00.021","05.01.00.022","05.08.01.013","05.01.00.028","05.08.01.011","05.08.01.007","05.08.01.008","05.05.00.001","05.08.01.009","05.06.01.005","05.01.00.004","05.01.00.018","08.00.00.007","05.04.00.004","05.08.01.001","08.00.00.004"]);
+const ehOrc = conta => ORC_CONTAS.has(conta);
 function renderOrcamento(){
-  const el = $("#conteudo"), contas = D.contas.filter(c=>c.analitico && c.ativo), ano = UI.ano, cc = UI.orcCC || null;
-  const val = (conta, mes) => D.orc.find(o=>o.ano===ano && o.mes===mes && o.conta_contabil===conta && (o.centro_custo||null)===cc);
+  const el = $("#conteudo"), contas = D.contas.filter(c=>c.analitico && c.ativo && ehOrc(c.codigo)), ano = UI.ano, cc = UI.orcCC || null;
+  const val = (conta, mes) => cc ? D.orc.find(o=>o.ano===ano && o.mes===mes && o.conta_contabil===conta && o.centro_custo===cc)
+    : { valor: D.orc.filter(o=>o.ano===ano && o.mes===mes && o.conta_contabil===conta).reduce((t,o)=>t+Number(o.valor),0) };
   const grupos = [...new Set(contas.map(c=>c.codigo.split(".").slice(0,2).join(".")))];
   const totMes = m => contas.reduce((t,c)=>t+Number(val(c.codigo,m)?.valor||0),0);
   el.innerHTML = `<div class="panel">
     <div class="toolbar"><label class="row" style="gap:6px">Ano <select id="or-ano">${[ano-1,ano,ano+1].map(a=>`<option ${a===ano?"selected":""}>${a}</option>`).join("")}</select></label>
-      <label class="row" style="gap:6px">Centro de custo <select id="or-cc" style="max-width:360px"><option value="">Geral (todos os centros)</option>${D.cc.filter(c=>c.analitico).map(c=>`<option value="${esc(c.codigo)}" ${UI.orcCC===c.codigo?"selected":""}>${esc(rotulo(c))}</option>`).join("")}</select></label>
+      <label class="row" style="gap:6px">Centro de custo <select id="or-cc" style="max-width:360px"><option value="">Geral (soma de todos os centros)</option>${D.cc.filter(c=>c.analitico).map(c=>`<option value="${esc(c.codigo)}" ${UI.orcCC===c.codigo?"selected":""}>${esc(rotulo(c))}</option>`).join("")}</select></label>
       <span class="note">Total do ano: <b id="or-total">${brl(Array.from({length:12},(_,i)=>totMes(i+1)).reduce((a,b)=>a+b,0))}</b></span></div>
-    <p class="note" style="margin-top:0">Digite o valor orçado de cada conta por mês. Salva sozinho ao sair do campo. Dica: copie uma linha de 12 meses do Excel e cole no campo de janeiro. Use <b>→</b> para repetir o valor de janeiro nos outros meses. Para não somar em dobro, orce cada conta no geral <b>ou</b> por centro de custo.</p>
+    <p class="note" style="margin-top:0">${!cc ? `<b>Visão geral:</b> soma de todos os centros de custo, só para consulta. Para lançar ou alterar valores, escolha um centro de custo acima.` : `Digite o valor orçado de cada conta por mês. Salva sozinho ao sair do campo. Dica: copie uma linha de 12 meses do Excel e cole no campo de janeiro. Use <b>→</b> para repetir o valor de janeiro nos outros meses. Para não somar em dobro, os valores ficam sempre por centro de custo.`}</p>
     <div class="scroll" style="max-height:620px;overflow:auto"><table style="font-size:12.5px"><thead><tr><th style="position:sticky;left:0;background:var(--surface);z-index:1">Conta contábil</th>${MESES_C.map(m=>`<th class="num">${m}</th>`).join("")}<th class="num">Total</th></tr></thead><tbody>
       ${grupos.map(g=>{ const gr = D.contas.find(c=>c.codigo===g); const filhas = contas.filter(c=>c.codigo.startsWith(g+"."));
-        return `<tr><td colspan="14" style="background:var(--sunk);font-weight:700">${esc(gr?rotulo(gr):g)}</td></tr>` + filhas.map(c=>`<tr data-conta="${esc(c.codigo)}"><td style="position:sticky;left:0;background:var(--surface);min-width:240px">${esc(rotulo(c))} <button type="button" class="linkbtn" data-rep="${esc(c.codigo)}" title="Repetir janeiro nos outros meses" style="text-decoration:none">→</button></td>
-          ${Array.from({length:12},(_,i)=>`<td style="padding:4px"><input class="ctl money" data-mes="${i+1}" value="${brlIn(val(c.codigo,i+1)?.valor)}" inputmode="decimal" style="min-width:86px;width:86px;padding:5px 6px;font-size:12.5px" aria-label="${esc(c.descricao)} ${MESES_C[i]}"></td>`).join("")}
+        return `<tr><td colspan="14" style="background:var(--sunk);font-weight:700">${esc(gr?rotulo(gr):g)}</td></tr>` + filhas.map(c=>`<tr data-conta="${esc(c.codigo)}"><td style="position:sticky;left:0;background:var(--surface);min-width:240px">${esc(rotulo(c))} ${cc?`<button type="button" class="linkbtn" data-rep="${esc(c.codigo)}" title="Repetir janeiro nos outros meses" style="text-decoration:none">→</button>`:""}</td>
+          ${Array.from({length:12},(_,i)=>!cc ? `<td class="num" style="white-space:nowrap">${Number(val(c.codigo,i+1).valor) ? brl(val(c.codigo,i+1).valor) : "—"}</td>` : `<td style="padding:4px"><input class="ctl money" data-mes="${i+1}" value="${brlIn(val(c.codigo,i+1)?.valor)}" inputmode="decimal" style="min-width:86px;width:86px;padding:5px 6px;font-size:12.5px" aria-label="${esc(c.descricao)} ${MESES_C[i]}"></td>`).join("")}
           <td class="num" data-tot><b>${brl(Array.from({length:12},(_,i)=>Number(val(c.codigo,i+1)?.valor||0)).reduce((a,b)=>a+b,0))}</b></td></tr>`).join(""); }).join("")}
     </tbody></table></div><span class="note" id="or-msg"></span></div>`;
   $("#or-ano").onchange = e=>{ UI.ano = +e.target.value; renderOrcamento(); };
@@ -867,13 +873,13 @@ function lancamentosRealizados(incluirAguardando){
 /* =====================================================================
    DASHBOARD DO ORÇAMENTO (módulo orcamento.html)
    ===================================================================== */
-UI.od = { ano:new Date().getFullYear(), ate:new Date().getMonth()+1, reg:"" };
+UI.od = { ano:ANO_ORC0, ate:ATE_ORC0, reg:"" };
 function renderOrcDash(){
   const el = $("#conteudo"), a = UI.od;
   const regDe = cc => (D.lojas||[]).find(l=>l.centro_custo===cc)?.regional || (String(cc).startsWith("03.03") ? "Lojas (outras)" : "Matriz e áreas de apoio");
   const passa = cc => !a.reg || regDe(cc)===a.reg;
-  const orc = D.orc.filter(o=>o.ano===a.ano && o.mes<=a.ate && passa(o.centro_custo));
-  const real = lancamentosRealizados(false).filter(l=>l.ano===a.ano && l.mes<=a.ate && passa(l.cc));
+  const orc = D.orc.filter(o=>o.ano===a.ano && o.mes<=a.ate && passa(o.centro_custo) && ehOrc(o.conta_contabil));
+  const real = lancamentosRealizados(false).filter(l=>l.ano===a.ano && l.mes<=a.ate && passa(l.cc) && ehOrc(l.conta));
   const O = r2(orc.reduce((t,x)=>t+Number(x.valor),0)), R = r2(real.reduce((t,x)=>t+x.valor,0));
   const pct = (r,o) => o ? Math.round(r/o*100) : null;
   const grp = (arrO, arrR, kO, kR, nome) => { const g = {};
@@ -920,7 +926,7 @@ function renderAnalise(){
   const ccOk = x => !a.cc || x === a.cc;
   const orc = D.orc.filter(o=>o.ano===a.ano && o.mes<=a.ate && (!a.cc ? true : o.centro_custo===a.cc));
   const real = lancamentosRealizados(true).filter(l=>l.ano===a.ano && l.mes<=a.ate && ccOk(l.cc));
-  const contas = D.contas.filter(c=>c.analitico);
+  const contas = D.contas.filter(c=>c.analitico && ehOrc(c.codigo));
   const linhas = contas.map(c=>{ const o = orc.filter(x=>x.conta_contabil===c.codigo).reduce((t,x)=>t+Number(x.valor),0);
     const rl = real.filter(x=>x.conta===c.codigo && x.situacao!=="aguardando").reduce((t,x)=>t+x.valor,0);
     const ag = real.filter(x=>x.conta===c.codigo && x.situacao==="aguardando").reduce((t,x)=>t+x.valor,0);
@@ -957,8 +963,8 @@ function renderAnalise(){
   $("#an-cc").onchange = e=>{ UI.an.cc = e.target.value; renderAnalise(); };
   $("#an-exp").onclick = ()=>baixarCSV("orcado-x-realizado-"+a.ano, [["Conta","Descrição","Orçado","Realizado","Em aprovação","Saldo","% consumido"]].concat(linhas.map(x=>[x.c.codigo,x.c.descricao,numCSV(x.o),numCSV(x.rl),numCSV(x.ag),numCSV(x.o-x.rl),pct(x.rl,x.o)??""])));
   if (!window.Chart) return;
-  const om = Array.from({length:12},(_,i)=>r2(D.orc.filter(o=>o.ano===a.ano && o.mes===i+1 && (!a.cc || o.centro_custo===a.cc)).reduce((t,o)=>t+Number(o.valor),0)));
-  const rm = Array.from({length:12},(_,i)=>r2(lancamentosRealizados(false).filter(l=>l.ano===a.ano && l.mes===i+1 && ccOk(l.cc)).reduce((t,l)=>t+l.valor,0)));
+  const om = Array.from({length:12},(_,i)=>r2(D.orc.filter(o=>o.ano===a.ano && o.mes===i+1 && (!a.cc || o.centro_custo===a.cc) && ehOrc(o.conta_contabil)).reduce((t,o)=>t+Number(o.valor),0)));
+  const rm = Array.from({length:12},(_,i)=>r2(lancamentosRealizados(false).filter(l=>l.ano===a.ano && l.mes===i+1 && ccOk(l.cc) && ehOrc(l.conta)).reduce((t,l)=>t+l.valor,0)));
   Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.color = cssVar("--muted");
   UI.charts.mes = new Chart($("#ch-mes"), { type:"bar", data:{ labels:MESES_C, datasets:[
       { label:"Orçado", data:om, backgroundColor:cssVar("--c-na"), borderRadius:4, maxBarThickness:22 },

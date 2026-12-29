@@ -73,11 +73,19 @@ async function montar(){
   }
   if (papel==="admin"){
     tarefas.push((async()=>{
-      const ano = new Date().getFullYear();
-      const [o, c] = await Promise.all([sb.from("orcamentos").select("valor").eq("ano", ano).limit(20000),
-        sb.from("compromissos").select("status,parcelas:compromisso_parcelas(valor,vencimento,pago,pago_em)").in("status",["aprovado","pago"])]);
+      const ano = Math.max(2027, new Date().getFullYear());
+      const CT = ["05.01.00.001","05.01.00.014","05.01.00.019","05.01.00.020","05.01.00.021","05.01.00.022","05.08.01.013","05.01.00.028","05.08.01.011","05.08.01.007","05.08.01.008","05.05.00.001","05.08.01.009","05.06.01.005","05.01.00.004","05.01.00.018","08.00.00.007","05.04.00.004","05.08.01.001","08.00.00.004"];
+      const lerOrc = async ()=>{ const out = []; for (let i=0;;i+=1000){ const { data } = await sb.from("orcamentos").select("valor").eq("ano", ano).in("conta_contabil", CT).order("id").range(i, i+999); out.push(...(data||[])); if (!data || data.length<1000) return { data:out }; } };
+      const [o, c] = await Promise.all([lerOrc(),
+        sb.from("compromissos").select("status,valor_total,rateio:compromisso_rateio(conta_contabil,valor),parcelas:compromisso_parcelas(valor,vencimento,pago,pago_em)").in("status",["aprovado","pago"])]);
       const orc = (o.data||[]).reduce((t,x)=>t+Number(x.valor||0),0);
-      const real = (c.data||[]).flatMap(x=>x.parcelas||[]).filter(p=>String(p.pago&&p.pago_em?p.pago_em:p.vencimento).startsWith(String(ano))).reduce((t,p)=>t+Number(p.valor||0),0);
+      let real = 0;
+      for (const x of (c.data||[])){
+        const tot = Number(x.valor_total)||0; if (!tot) continue;
+        const fr = (x.rateio||[]).filter(r=>CT.includes(r.conta_contabil)).reduce((t,r)=>t+Number(r.valor||0),0)/tot;
+        if (!fr) continue;
+        real += (x.parcelas||[]).filter(p=>String(p.pago&&p.pago_em?p.pago_em:p.vencimento).startsWith(String(ano))).reduce((t,p)=>t+Number(p.valor||0),0)*fr;
+      }
       return ["orcamento", [{txt:brl(orc), l:`orçado em ${ano}`},{txt:brl(real), l:"realizado no ano"},{txt:orc?Math.round(real/orc*100)+"%":"—", l:"execução"}]];
     })());
   }
