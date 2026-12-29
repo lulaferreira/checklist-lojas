@@ -10,7 +10,10 @@ const ST = {
 };
 const FORMAS = ["PIX","Boleto","Transferência","Outro"];
 const MESES_C = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
-const D = { papel:null, uid:null, email:"", cc:[], contas:[], forn:[], comp:[], orc:[] };
+const D = { papel:null, uid:null, email:"", cc:[], contas:[], forn:[], comp:[], orc:[], ext:[] };
+/* lançamentos externos de realizado: exclusivos do Luiz (a regra também está no banco) */
+const DONO_EXT = "luiz.ferreira@portalnova.com.br";
+const podeExt = () => isAdmin() && String(D.email).toLowerCase() === DONO_EXT;
 const ANO_ORC0 = Math.max(2027, new Date().getFullYear()), ATE_ORC0 = new Date().getFullYear() < ANO_ORC0 ? 12 : new Date().getMonth()+1; /* orçamento vale a partir de 2027 */
 const UI = { tab:null, busca:"", fSt:"", cad:"centros", buscaCad:"", ano:ANO_ORC0, orcCC:"", sel:new Set(),
   an:{ano:ANO_ORC0, ate:ATE_ORC0, cc:""},
@@ -138,7 +141,7 @@ async function entrar(){
   D.papel = papel; $("#navlinks").hidden = !isAdmin();
   const ORC = window.MODULO==="orcamento";
   if (ORC && !isAdmin()){ show("login"); setStatus("O módulo de orçamento é restrito ao administrador. <a href=\"./\">Voltar ao início</a>.","bad"); return; }
-  const abas = ORC ? [["orcamento","Orçamento"],["analise","Análise de orçamento"],["orcdash","Dashboard"]]
+  const abas = ORC ? [["orcamento","Orçamento"],["analise","Análise de orçamento"],["orcdash","Dashboard"]].concat(podeExt() ? [["externo","Lançamentos externos"]] : [])
     : isAdmin() ? [["cadastro","Cadastro"],["compromissos","Compromissos"],["esteira","Esteira de aprovação"],["dashboard","Dashboard"]]
     : isLanc() ? [["compromissos","Meus compromissos"],["fornecedores","Fornecedores"]] : [["esteira","Esteira de aprovação"],["consulta","Consultar compromissos"]];
   $("#tabs").innerHTML = abas.map(([k,l])=>`<button role="tab" data-tab="${k}">${l}${k==="esteira"?'<span class="cont" id="cont-esteira" hidden></span>':""}</button>`).join("");
@@ -149,7 +152,7 @@ function abrirAba(t){ UI.tab = t; $("#tabs").querySelectorAll("[data-tab]").forE
 function render(){
   Object.values(UI.charts).forEach(c=>c.destroy()); UI.charts = {};
   ({compromissos:renderCompromissos, esteira:renderEsteira, consulta:renderConsulta, cadastro:renderCadastro, fornecedores:()=>renderFornecedores($("#conteudo")),
-    orcamento:renderOrcamento, analise:renderAnalise, dashboard:renderDashboard, orcdash:renderOrcDash})[UI.tab]();
+    orcamento:renderOrcamento, analise:renderAnalise, dashboard:renderDashboard, orcdash:renderOrcDash, externo:renderExterno})[UI.tab]();
 }
 
 /* ---------- dados ---------- */
@@ -172,6 +175,8 @@ async function carregar(){
     if (erro){ setStatus(explicarErro(erro.error, "Não foi possível carregar os dados."),"bad"); return; }
     [D.cc, D.contas, D.forn, D.comp] = r.slice(0,4).map(x=>x.data||[]);
     D.orc = isAdmin() ? (r[4].data||[]) : [];
+    D.ext = [];
+    if (window.MODULO==="orcamento" && podeExt()){ for (let i=0;;i+=1000){ const { data, error } = await sb.from("orc_realizado_externo").select("*").order("id").range(i, i+999); if (error || !data){ break; } D.ext.push(...data); if (data.length<1000) break; } }
     D.comp.forEach(c=>{ c.rateio = (c.rateio||[]).sort((a,b)=>a.id-b.id); c.parcelas = (c.parcelas||[]).sort((a,b)=>a.numero-b.numero); c.historico = (c.historico||[]).sort((a,b)=>a.em.localeCompare(b.em)); });
     if (!D.cc.length) setStatus("Os centros de custo e as contas ainda não foram carregados. Rode o arquivo <b>migracao-07b-plano-de-contas.sql</b> no SQL Editor do Supabase.","warn"); else setStatus("");
     render(); contadorEsteira();
@@ -870,6 +875,11 @@ function lancamentosRealizados(incluirAguardando){
   return out;
 }
 
+/* realizado do módulo Orçamento: pagamentos aprovados/pagos + lançamentos externos importados pelo Luiz */
+function realizadoOrc(incluirAguardando){
+  return lancamentosRealizados(incluirAguardando).concat((D.ext||[]).map(e=>({ ext:true, data:`${e.ano}-${String(e.mes).padStart(2,"0")}-01`, ano:e.ano, mes:e.mes, cc:e.centro_custo, conta:e.conta_contabil, valor:Number(e.valor), situacao:"pago" })));
+}
+
 /* =====================================================================
    DASHBOARD DO ORÇAMENTO (módulo orcamento.html)
    ===================================================================== */
@@ -879,7 +889,7 @@ function renderOrcDash(){
   const regDe = cc => (D.lojas||[]).find(l=>l.centro_custo===cc)?.regional || (String(cc).startsWith("03.03") ? "Lojas (outras)" : "Matriz e áreas de apoio");
   const passa = cc => !a.reg || regDe(cc)===a.reg;
   const orc = D.orc.filter(o=>o.ano===a.ano && o.mes<=a.ate && passa(o.centro_custo) && ehOrc(o.conta_contabil));
-  const real = lancamentosRealizados(false).filter(l=>l.ano===a.ano && l.mes<=a.ate && passa(l.cc) && ehOrc(l.conta));
+  const real = realizadoOrc(false).filter(l=>l.ano===a.ano && l.mes<=a.ate && passa(l.cc) && ehOrc(l.conta));
   const O = r2(orc.reduce((t,x)=>t+Number(x.valor),0)), R = r2(real.reduce((t,x)=>t+x.valor,0));
   const pct = (r,o) => o ? Math.round(r/o*100) : null;
   const grp = (arrO, arrR, kO, kR, nome) => { const g = {};
@@ -925,7 +935,7 @@ function renderAnalise(){
   const el = $("#conteudo"), a = UI.an;
   const ccOk = x => !a.cc || x === a.cc;
   const orc = D.orc.filter(o=>o.ano===a.ano && o.mes<=a.ate && (!a.cc ? true : o.centro_custo===a.cc));
-  const real = lancamentosRealizados(true).filter(l=>l.ano===a.ano && l.mes<=a.ate && ccOk(l.cc));
+  const real = realizadoOrc(true).filter(l=>l.ano===a.ano && l.mes<=a.ate && ccOk(l.cc));
   const contas = D.contas.filter(c=>c.analitico && ehOrc(c.codigo));
   const linhas = contas.map(c=>{ const o = orc.filter(x=>x.conta_contabil===c.codigo).reduce((t,x)=>t+Number(x.valor),0);
     const rl = real.filter(x=>x.conta===c.codigo && x.situacao!=="aguardando").reduce((t,x)=>t+x.valor,0);
@@ -942,6 +952,7 @@ function renderAnalise(){
     <label>Até o mês<select id="an-ate">${MESES_C.map((m,i)=>`<option value="${i+1}" ${a.ate===i+1?"selected":""}>${m}</option>`).join("")}</select></label>
     <label>Centro de custo<select id="an-cc" style="max-width:360px"><option value="">Todos</option>${D.cc.filter(c=>c.analitico).map(c=>`<option value="${esc(c.codigo)}" ${a.cc===c.codigo?"selected":""}>${esc(rotulo(c))}</option>`).join("")}</select></label>
     <button class="btn small" id="an-exp" style="align-self:flex-end">Exportar (CSV)</button></div>
+    ${(()=>{ const ex = real.filter(l=>l.ext && ehOrc(l.conta)).reduce((t,l)=>t+l.valor,0); return ex ? `<p class="note" style="margin:6px 0 0">O realizado inclui <b>${brl(ex)}</b> de lançamentos externos importados (ex.: faxina paga pelo financeiro).</p>` : ""; })()}
     <p class="note" style="margin:8px 0 0">Realizado pelo regime de caixa: cada parcela entra no mês do pagamento (ou do vencimento, se ainda não foi paga), rateada pelos centros e contas do compromisso. Considera compromissos aprovados e pagos. "Em aprovação" mostra o que ainda está com a gestora.</p></div>
   <div class="kpis">
     <div class="kpi"><span class="eyebrow">Orçado (jan a ${MESES_C[a.ate-1].toLowerCase()})</span><div class="v">${brl(T.o)}</div><span class="s">${a.cc?esc(ccNome(a.cc)):"todos os centros"}</span></div>
@@ -964,7 +975,7 @@ function renderAnalise(){
   $("#an-exp").onclick = ()=>baixarCSV("orcado-x-realizado-"+a.ano, [["Conta","Descrição","Orçado","Realizado","Em aprovação","Saldo","% consumido"]].concat(linhas.map(x=>[x.c.codigo,x.c.descricao,numCSV(x.o),numCSV(x.rl),numCSV(x.ag),numCSV(x.o-x.rl),pct(x.rl,x.o)??""])));
   if (!window.Chart) return;
   const om = Array.from({length:12},(_,i)=>r2(D.orc.filter(o=>o.ano===a.ano && o.mes===i+1 && (!a.cc || o.centro_custo===a.cc) && ehOrc(o.conta_contabil)).reduce((t,o)=>t+Number(o.valor),0)));
-  const rm = Array.from({length:12},(_,i)=>r2(lancamentosRealizados(false).filter(l=>l.ano===a.ano && l.mes===i+1 && ccOk(l.cc) && ehOrc(l.conta)).reduce((t,l)=>t+l.valor,0)));
+  const rm = Array.from({length:12},(_,i)=>r2(realizadoOrc(false).filter(l=>l.ano===a.ano && l.mes===i+1 && ccOk(l.cc) && ehOrc(l.conta)).reduce((t,l)=>t+l.valor,0)));
   Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.color = cssVar("--muted");
   UI.charts.mes = new Chart($("#ch-mes"), { type:"bar", data:{ labels:MESES_C, datasets:[
       { label:"Orçado", data:om, backgroundColor:cssVar("--c-na"), borderRadius:4, maxBarThickness:22 },
@@ -1047,3 +1058,153 @@ function renderDashboard(){
   if (/type=recovery/.test(location.hash)) return;
   entrar();
 })();
+
+
+/* =====================================================================
+   LANÇAMENTOS EXTERNOS DE REALIZADO (módulo Orçamento, só o Luiz)
+   Ex.: faxina paga pelo financeiro fora do sistema de pagamentos.
+   Cada importação é um "lote": os valores SOMAM ao realizado da conta.
+   ===================================================================== */
+UI.ext = { prev:null, apagar:null, salvando:false };
+const listaCTOrc = () => D.contas.filter(c=>c.analitico && ehOrc(c.codigo));
+const MES_TXT = ["JAN","FEV","MAR","ABR","MAI","JUN","JUL","AGO","SET","OUT","NOV","DEZ"];
+const compTxt = (ano, mes) => `${MES_TXT[mes-1]}/${ano}`;
+
+async function modeloExterno(){
+  if (!window.ExcelJS) await carregarScript("assets/vendor/exceljs-4.4.0.min.js");
+  const wb = new ExcelJS.Workbook(); wb.creator = "Facilities Facinho";
+  const ws = wb.addWorksheet("REALIZADO", { views:[{ state:"frozen", ySplit:3, showGridLines:false }] });
+  const li = wb.addWorksheet("LISTAS");
+  const ccs = listaCC().map(rotulo), cts = listaCTOrc().map(rotulo);
+  li.columns = [{header:"CENTROS DE CUSTO",width:52},{header:"CONTAS CONTÁBEIS",width:56}];
+  for (let i=0;i<Math.max(ccs.length,cts.length);i++) li.addRow([ccs[i]??null, cts[i]??null]);
+  li.getRow(1).font = { bold:true, color:{argb:"FFFFFFFF"} }; li.getRow(1).fill = { type:"pattern", pattern:"solid", fgColor:{argb:"FF11192C"} };
+  const NAVY = "FF11192C", borda = { top:{style:"thin",color:{argb:"FFD9DCE3"}}, bottom:{style:"thin",color:{argb:"FFD9DCE3"}}, left:{style:"thin",color:{argb:"FFD9DCE3"}}, right:{style:"thin",color:{argb:"FFD9DCE3"}} };
+  ws.columns = [{width:14},{width:46},{width:50},{width:16},{width:44},{width:36}];
+  ws.mergeCells("A1:F1"); ws.getCell("A1").value = "FACILITIES FACINHO · REALIZADO EXTERNO (soma ao realizado do orçamento)";
+  ws.getCell("A1").font = { bold:true, size:14, color:{argb:"FFFFFFFF"} }; ws.getCell("A1").fill = { type:"pattern", pattern:"solid", fgColor:{argb:NAVY} }; ws.getRow(1).height = 26; ws.getCell("A1").alignment = { vertical:"middle", indent:1 };
+  ws.mergeCells("A2:F2"); ws.getCell("A2").value = "Uma linha por valor. Competência no formato MM/AAAA (ex.: 01/2027). Centro de custo e conta: escolha da lista ou digite o código (ex.: 03.03.03.04). Também aceita colar direto do relatório do financeiro.";
+  ws.getCell("A2").font = { italic:true, size:9, color:{argb:"FF646C7A"} }; ws.getCell("A2").alignment = { wrapText:true }; ws.getRow(2).height = 30;
+  ["Competência *","Centro de custo *","Conta contábil *","Valor (R$) *","Descrição","Fornecedor"].forEach((t,i)=>{ const c = ws.getRow(3).getCell(i+1); c.value = t; c.font = { bold:true, color:{argb:"FFFFFFFF"} }; c.fill = { type:"pattern", pattern:"solid", fgColor:{argb:NAVY} }; c.border = borda; });
+  for (let r=4;r<=1003;r++){ const row = ws.getRow(r);
+    row.getCell(1).numFmt = "@";
+    row.getCell(2).dataValidation = { type:"list", allowBlank:true, formulae:[`LISTAS!$A$2:$A$${ccs.length+1}`], showErrorMessage:false };
+    row.getCell(3).dataValidation = { type:"list", allowBlank:true, formulae:[`LISTAS!$B$2:$B$${cts.length+1}`], showErrorMessage:false };
+    row.getCell(4).numFmt = "#,##0.00";
+    if (r<=40) [1,2,3,4,5,6].forEach(i=>row.getCell(i).border = borda); }
+  const out = await wb.xlsx.writeBuffer();
+  baixarBlob(new Blob([out],{type:XLSX_MIME}), "Modelo - realizado externo (orcamento).xlsx");
+}
+
+async function lerPlanilhaExterno(file){
+  if (!window.ExcelJS) await carregarScript("assets/vendor/exceljs-4.4.0.min.js");
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
+  const ws = wb.worksheets.find(w=>normTxt(w.name)==="REALIZADO") || wb.worksheets[0];
+  const cv = v => (v && typeof v==="object" && !(v instanceof Date)) ? (v.result ?? v.text ?? (v.richText ? v.richText.map(t=>t.text).join("") : null)) : v;
+  const txt = v => { v = cv(v); return v==null ? "" : String(v).trim(); };
+  const num = v => { v = cv(v); if (v==null || v==="") return null; if (typeof v==="number") return r2(Math.abs(v)); const n = parseBRL(String(v).replace(/^-/,"")); return Number.isNaN(n) ? NaN : r2(n); };
+  const comp = v => { v = cv(v); if (v==null || v==="") return null;
+    let d = null;
+    if (v instanceof Date) d = { ano:v.getUTCFullYear(), mes:v.getUTCMonth()+1 };
+    else if (typeof v==="number" && v>20000) { const x = new Date(Date.UTC(1899,11,30) + v*864e5); d = { ano:x.getUTCFullYear(), mes:x.getUTCMonth()+1 }; }
+    else { const t = normTxt(v); let m;
+      if ((m = t.match(/^(\d{1,2})\/(\d{4})$/))) d = { mes:+m[1], ano:+m[2] };
+      else if ((m = t.match(/^\d{1,2}\/(\d{1,2})\/(\d{4})$/))) d = { mes:+m[1], ano:+m[2] };
+      else if ((m = t.match(/^(\d{4})-(\d{2})/))) d = { ano:+m[1], mes:+m[2] };
+      else if ((m = t.match(/^([A-Z]{3})[A-Z]*[\/ -](\d{2,4})$/)) && MES_TXT.includes(m[1])) d = { mes:MES_TXT.indexOf(m[1])+1, ano:m[2].length===2 ? 2000+ +m[2] : +m[2] }; }
+    return d && d.mes>=1 && d.mes<=12 && d.ano>=2020 && d.ano<=2100 ? d : "INVALIDA"; };
+  // acha o cabeçalho (modelo do sistema ou relatório do financeiro)
+  let hr = 0, col = {};
+  ws.eachRow((row, r)=>{ if (hr) return; const h = {}; row.eachCell((c, i)=>{ h[normTxt(cv(c.value))] = i; });
+    const k = Object.keys(h), ach = (...ps) => { const x = k.find(n=>ps.some(p=>n.startsWith(p))); return x ? h[x] : 0; };
+    const ci = ach("COMPETENCIA","COMPENTENCIA"), cc = ach("CENTRO DE CUSTO"), ct = k.find(n=>n==="PLANO DE CONTAS") ? h["PLANO DE CONTAS"] : ach("CONTA CONTABIL","PLANO DE CONTAS"), va = k.find(n=>n==="VALOR") ? h["VALOR"] : ach("VALOR");
+    if (ci && cc && ct && va){ hr = r; col = { ci, cc, ct, va, de:ach("DESCRICAO"), fo:ach("FORNECEDOR") }; } });
+  if (!hr) return { erros:['Não encontrei o cabeçalho da planilha (colunas "Competência", "Centro de custo", "Conta contábil" e "Valor"). Use o modelo baixado aqui.'], linhas:[], avisos:[] };
+  const erros = [], avisos = [], linhas = [], ccs = listaCC(), cts = listaCTOrc();
+  let vazias = 0;
+  for (let r = hr+1; r <= ws.rowCount && vazias < 30; r++){ const row = ws.getRow(r), g = i => i ? row.getCell(i).value : null;
+    const cT = txt(g(col.ci)), ccT = txt(g(col.cc)), ctT = txt(g(col.ct)), v = num(g(col.va));
+    if (!cT && !ccT && !ctT && v==null){ vazias++; continue; } vazias = 0;
+    const cp = comp(g(col.ci)), cc = codigoDe(ccT, ccs), ct = codigoDe(ctT, cts);
+    const e = [];
+    if (!cp || cp==="INVALIDA") e.push(`competência "${cT||"(vazia)"}" inválida (use MM/AAAA)`);
+    if (!cc) e.push(`centro de custo "${ccT||"(vazio)"}" não encontrado`);
+    if (!ct) e.push(D.contas.some(c=>c.codigo===ctT.split(" ")[0]) ? `conta "${ctT}" não faz parte das contas do orçamento de Facilities` : `conta contábil "${ctT||"(vazia)"}" não encontrada`);
+    if (v==null || Number.isNaN(v) || v<=0) e.push("valor vazio ou inválido");
+    if (e.length){ erros.push(`Linha ${r}: ${e.join("; ")}.`); continue; }
+    if (cp.ano < 2027) avisos.push(`Linha ${r}: competência ${compTxt(cp.ano,cp.mes)} é anterior a 2027 (o orçamento vale a partir de 2027).`);
+    linhas.push({ ano:cp.ano, mes:cp.mes, conta_contabil:ct, centro_custo:cc, valor:v, descricao:txt(g(col.de)).slice(0,300) || null, fornecedor:txt(g(col.fo)).slice(0,200) || null, linha:r });
+  }
+  if (!linhas.length && !erros.length) erros.push("A planilha não tem nenhuma linha preenchida.");
+  return { erros, avisos, linhas };
+}
+
+function renderExterno(){
+  const el = $("#conteudo");
+  if (!podeExt()){ el.innerHTML = `<div class="panel"><p class="note">Esta área é exclusiva do administrador do orçamento.</p></div>`; return; }
+  const P = UI.ext.prev, nomeCT = c => { const x = D.contas.find(k=>k.codigo===c); return x ? rotulo(x) : c; }, nomeCC = c => { const x = D.cc.find(k=>k.codigo===c); return x ? rotulo(x) : c; };
+  const porConta = L => { const g = {}; L.forEach(l=>{ (g[l.conta_contabil] ||= { n:0, v:0 }); g[l.conta_contabil].n++; g[l.conta_contabil].v += Number(l.valor); }); return Object.entries(g).sort((a,b)=>b[1].v-a[1].v); };
+  // lotes já importados
+  const lotes = {}; (D.ext||[]).forEach(e=>{ const l = (lotes[e.lote] ||= { lote:e.lote, arquivo:e.arquivo, em:e.importado_em, n:0, v:0, contas:new Set(), comps:new Set() }); l.n++; l.v += Number(e.valor); l.contas.add(e.conta_contabil); l.comps.add(e.ano*100+e.mes); });
+  const LL = Object.values(lotes).sort((a,b)=>String(b.em).localeCompare(String(a.em)));
+  const totExt = (D.ext||[]).reduce((t,e)=>t+Number(e.valor),0);
+  el.innerHTML = `<div class="panel">
+    <h2 style="margin-top:0">Lançamentos externos de realizado</h2>
+    <p class="note" style="margin-top:0">Para valores pagos <b>fora do sistema de pagamentos</b> (ex.: faxina paga pelo financeiro). Cada importação <b>soma</b> ao realizado da conta, no mês da competência, junto com o que já veio dos pagamentos. Área exclusiva sua: nenhum outro usuário vê ou importa.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <button class="btn" id="ex-modelo" type="button">Baixar modelo da planilha</button>
+      <label class="btn primary" style="cursor:pointer">Importar planilha<input type="file" id="ex-arq" accept=".xlsx" hidden></label>
+      <span class="note" id="ex-msg"></span>
+    </div>
+  </div>
+  ${P ? `<div class="panel" id="ex-prev">
+    <h3 style="margin-top:0">Conferência antes de somar · ${esc(P.arquivo)}</h3>
+    ${P.erros.length ? `<div class="note" style="color:var(--bad);margin-bottom:8px"><b>${P.erros.length} problema(s)</b>: corrija a planilha e importe de novo. Nada foi gravado.<ul style="margin:6px 0 0 18px">${P.erros.slice(0,30).map(e=>`<li>${esc(e)}</li>`).join("")}${P.erros.length>30?`<li>… e mais ${P.erros.length-30}</li>`:""}</ul></div>` : ""}
+    ${P.avisos.length ? `<div class="note" style="color:var(--warn);margin-bottom:8px">${P.avisos.slice(0,10).map(esc).join("<br>")}${P.avisos.length>10?`<br>… e mais ${P.avisos.length-10}`:""}</div>` : ""}
+    ${P.linhas.length ? `<p style="margin:4px 0 10px"><b>${P.linhas.length}</b> linha(s) válida(s), somando <b>${brl(P.linhas.reduce((t,l)=>t+l.valor,0))}</b>.</p>
+    <div class="scroll"><table><thead><tr><th>Conta contábil</th><th class="num">Linhas</th><th class="num">Valor a somar</th></tr></thead><tbody>
+      ${porConta(P.linhas).map(([c,x])=>`<tr><td>${esc(nomeCT(c))}</td><td class="num">${x.n}</td><td class="num">${brl(x.v)}</td></tr>`).join("")}
+    </tbody></table></div>
+    <details style="margin-top:8px"><summary class="note" style="cursor:pointer">Ver as ${P.linhas.length} linhas</summary><div class="scroll" style="max-height:360px;overflow:auto"><table style="font-size:12.5px"><thead><tr><th>Competência</th><th>Centro de custo</th><th>Conta</th><th>Descrição</th><th class="num">Valor</th></tr></thead><tbody>
+      ${P.linhas.slice(0,500).map(l=>`<tr><td>${compTxt(l.ano,l.mes)}</td><td>${esc(nomeCC(l.centro_custo))}</td><td>${esc(nomeCT(l.conta_contabil))}</td><td>${esc(l.descricao||"")}${l.fornecedor?`<div class="note">${esc(l.fornecedor)}</div>`:""}</td><td class="num">${brl(l.valor)}</td></tr>`).join("")}
+    </tbody></table></div></details>` : ""}
+    <div class="row" style="gap:8px;margin-top:12px">
+      ${!P.erros.length && P.linhas.length ? `<button class="btn primary" id="ex-ok" type="button" ${UI.ext.salvando?"disabled":""}>${UI.ext.salvando?"Gravando…":"Confirmar e somar ao realizado"}</button>` : ""}
+      <button class="btn" id="ex-cancel" type="button">Cancelar</button>
+    </div>
+  </div>` : ""}
+  <div class="panel">
+    <div class="toolbar"><h3 style="margin:0">Importações feitas</h3><span class="note">Total importado: <b>${brl(totExt)}</b></span></div>
+    ${LL.length ? `<div class="scroll"><table><thead><tr><th>Importado em</th><th>Arquivo</th><th>Competências</th><th>Contas</th><th class="num">Linhas</th><th class="num">Valor</th><th></th></tr></thead><tbody>
+      ${LL.map(l=>{ const cs = [...l.comps].sort(), ini = cs[0], fim = cs[cs.length-1], f = c => compTxt(Math.floor(c/100), c%100);
+        return `<tr><td style="white-space:nowrap">${l.em ? new Date(l.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}) : "—"}</td><td>${esc(l.arquivo||"—")}</td><td style="white-space:nowrap">${ini===fim ? f(ini) : `${f(ini)} a ${f(fim)}`}</td>
+          <td>${[...l.contas].map(c=>esc(D.contas.find(k=>k.codigo===c)?.descricao || c)).join(", ")}</td><td class="num">${l.n}</td><td class="num"><b>${brl(l.v)}</b></td>
+          <td><button class="btn" type="button" data-apagar="${esc(l.lote)}" style="${UI.ext.apagar===l.lote?"background:var(--bad);color:#fff;border-color:var(--bad)":""}">${UI.ext.apagar===l.lote?"Confirmar exclusão":"Excluir"}</button></td></tr>`; }).join("")}
+    </tbody></table></div><p class="note">Importou algo errado? Exclua a importação inteira e importe a planilha corrigida.</p>` : `<p class="note">Nenhuma importação ainda.</p>`}
+  </div>`;
+  const msg = (t, cor) => { const m = $("#ex-msg"); m.style.color = cor || ""; m.textContent = t; };
+  $("#ex-modelo").onclick = ()=>modeloExterno().catch(e=>msg("Não foi possível gerar o modelo: "+(e.message||e), "var(--bad)"));
+  $("#ex-arq").onchange = async e=>{ const f = e.target.files[0]; if (!f) return; msg("Lendo a planilha…");
+    try{ const r = await lerPlanilhaExterno(f); UI.ext.prev = { ...r, arquivo:f.name }; UI.ext.apagar = null; renderExterno(); $("#ex-prev")?.scrollIntoView({behavior:"smooth"}); }
+    catch(err){ msg("Não consegui ler o arquivo. Confira se é uma planilha Excel (.xlsx). "+(err.message||""), "var(--bad)"); } };
+  if ($("#ex-cancel")) $("#ex-cancel").onclick = ()=>{ UI.ext.prev = null; renderExterno(); };
+  if ($("#ex-ok")) $("#ex-ok").onclick = async ()=>{
+    if (UI.ext.salvando) return; UI.ext.salvando = true; renderExterno();
+    const lote = uuid(), arq = P.arquivo, rows = P.linhas.map(({linha, ...l})=>({ ...l, lote, arquivo:arq }));
+    try{
+      for (let i=0;i<rows.length;i+=500){ const { error } = await sb.from("orc_realizado_externo").insert(rows.slice(i,i+500)); if (error) throw error; }
+      const novos = []; for (let i=0;;i+=1000){ const { data, error } = await sb.from("orc_realizado_externo").select("*").eq("lote", lote).order("id").range(i,i+999); if (error) throw error; novos.push(...data); if (data.length<1000) break; }
+      D.ext.push(...novos); UI.ext.prev = null; UI.ext.salvando = false; renderExterno();
+      msg(`Pronto: ${novos.length} linha(s) somadas ao realizado (${brl(novos.reduce((t,e)=>t+Number(e.valor),0))}).`, "var(--ok)");
+    }catch(err){
+      await sb.from("orc_realizado_externo").delete().eq("lote", lote); // não deixa importação pela metade
+      UI.ext.salvando = false; renderExterno(); msg(explicarErro(err, "Não foi possível gravar. Nada foi somado."), "var(--bad)");
+    } };
+  el.querySelectorAll("[data-apagar]").forEach(b=>b.onclick = async ()=>{ const lote = b.dataset.apagar;
+    if (UI.ext.apagar !== lote){ UI.ext.apagar = lote; renderExterno(); setTimeout(()=>{ if (UI.ext.apagar===lote){ UI.ext.apagar = null; if (UI.tab==="externo") renderExterno(); } }, 6000); return; }
+    b.disabled = true; b.textContent = "Excluindo…";
+    const { error } = await sb.from("orc_realizado_externo").delete().eq("lote", lote);
+    UI.ext.apagar = null;
+    if (error){ renderExterno(); msg(explicarErro(error, "Não foi possível excluir."), "var(--bad)"); return; }
+    D.ext = D.ext.filter(e=>e.lote!==lote); renderExterno(); msg("Importação excluída: os valores saíram do realizado.", "var(--ok)"); });
+}
