@@ -755,7 +755,7 @@ function renderFornecedores(alvo){
   const q0 = UI.buscaCad;
   alvo.innerHTML = `<div class="panel"><div class="toolbar">
     <input type="search" id="fo-busca" placeholder="Buscar nome ou CPF/CNPJ" value="${esc(q0)}" aria-label="Buscar fornecedor">
-    <span class="note" id="fo-count"></span><button class="btn primary" id="fo-novo" style="margin-left:auto">Novo fornecedor</button></div>
+    <span class="note" id="fo-count"></span><span class="row" style="gap:8px;margin-left:auto">${isAdmin()?`<button class="btn" id="fo-planilha" type="button">Baixar planilha de fornecedores</button><label class="btn" style="cursor:pointer">Importar planilha<input type="file" id="fo-imp" accept=".xlsx" hidden></label>`:""}<button class="btn primary" id="fo-novo">Novo fornecedor</button></span></div>
     <div class="scroll"><table><thead><tr><th>Nome / Razão social</th><th>CPF / CNPJ</th><th>Banco</th><th>PIX</th><th>Documento</th><th class="num">Compromissos</th></tr></thead><tbody id="fo-tbody"></tbody></table></div></div>`;
   const tab = ()=>{ const q = UI.buscaCad.trim().toLowerCase(), L = D.forn.filter(x=>!q || `${x.nome} ${x.documento||""} ${docDigitos(x.documento)}`.toLowerCase().includes(q));
     $("#fo-count").textContent = `${L.length} fornecedor(es)`;
@@ -764,6 +764,8 @@ function renderFornecedores(alvo){
       <td class="num">${D.comp.filter(c=>c.fornecedor_id===x.id).length}</td></tr>`).join("") || `<tr><td colspan="6"><div class="empty" style="margin:8px 0">Nenhum fornecedor cadastrado.</div></td></tr>`;
     $("#fo-tbody").querySelectorAll("tr[data-id]").forEach(tr=>tr.onclick = ()=>formFornecedor(D.forn.find(f=>f.id===tr.dataset.id))); };
   $("#fo-busca").oninput = e=>{ UI.buscaCad = e.target.value; tab(); };
+  if ($("#fo-planilha")) $("#fo-planilha").onclick = ()=>planilhaFornecedores().catch(e=>alertaDlg("Não foi possível gerar a planilha: "+(e.message||e)));
+  if ($("#fo-imp")) $("#fo-imp").onchange = e=>{ const f = e.target.files[0]; e.target.value = ""; if (f) importarFornecedores(f); };
   $("#fo-novo").onclick = ()=>formFornecedor(null);
   tab();
 }
@@ -1213,4 +1215,120 @@ function renderExterno(){
     UI.ext.apagar = null;
     if (error){ renderExterno(); msg(explicarErro(error, "Não foi possível excluir."), "var(--bad)"); return; }
     D.ext = D.ext.filter(e=>e.lote!==lote); renderExterno(); msg("Importação excluída: os valores saíram do realizado.", "var(--ok)"); });
+}
+
+
+/* =====================================================================
+   PLANILHA DE FORNECEDORES (só admin): baixa todos os cadastros, o Luiz
+   completa os dados e importa de volta — atualiza e cadastra de uma vez.
+   Célula em branco = mantém o que já está no sistema (nada é apagado).
+   ===================================================================== */
+const FO_COLS = [["ID (não alterar)",38],["Nome / Razão social *",40],["Tipo (PJ ou PF)",12],["CPF / CNPJ",22],["Endereço completo",48],["Banco",22],["Agência",11],["Conta",16],["Tipo de conta",15],["Chave PIX",30],["Contrato aprovado (SIM/NÃO)",16],["Ativo (SIM/NÃO)",12]];
+const fmtDoc = s => { const d = docDigitos(s); return d.length===11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,"$1.$2.$3-$4") : d.length===14 ? d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/,"$1.$2.$3/$4-$5") : String(s||"").trim(); };
+function alertaDlg(t){ abrirDlg(`<div class="dlg-h"><h2>Atenção</h2><button type="button" class="btn small" data-close>Fechar</button></div><div class="dlg-b"><p>${esc(t)}</p></div>`); }
+
+async function planilhaFornecedores(){
+  if (!window.ExcelJS) await carregarScript("assets/vendor/exceljs-4.4.0.min.js");
+  const wb = new ExcelJS.Workbook(); wb.creator = "Facilities Facinho";
+  const ws = wb.addWorksheet("FORNECEDORES", { views:[{ state:"frozen", ySplit:3, xSplit:2, showGridLines:false }] });
+  const NAVY = "FF11192C", LAR = "FFEA572D", borda = { top:{style:"thin",color:{argb:"FFD9DCE3"}}, bottom:{style:"thin",color:{argb:"FFD9DCE3"}}, left:{style:"thin",color:{argb:"FFD9DCE3"}}, right:{style:"thin",color:{argb:"FFD9DCE3"}} };
+  ws.columns = FO_COLS.map(([,w])=>({ width:w }));
+  ws.mergeCells(1,1,1,FO_COLS.length); ws.getCell("A1").value = "FACILITIES FACINHO · CADASTRO DE FORNECEDORES";
+  ws.getCell("A1").font = { bold:true, size:14, color:{argb:"FFFFFFFF"} }; ws.getCell("A1").fill = { type:"pattern", pattern:"solid", fgColor:{argb:NAVY} }; ws.getRow(1).height = 26; ws.getCell("A1").alignment = { vertical:"middle", indent:1 };
+  ws.mergeCells(2,1,2,FO_COLS.length); ws.getCell("A2").value = "Complete os dados e importe de volta em Pagamentos › Cadastro › Fornecedores › Importar planilha. Não altere a coluna ID. Célula em branco mantém o que já está no sistema. Para cadastrar um fornecedor novo, use uma linha nova com o ID vazio.";
+  ws.getCell("A2").font = { italic:true, size:9, color:{argb:"FF646C7A"} }; ws.getCell("A2").alignment = { wrapText:true, vertical:"middle" }; ws.getRow(2).height = 32;
+  FO_COLS.forEach(([t],i)=>{ const c = ws.getRow(3).getCell(i+1); c.value = t; c.font = { bold:true, color:{argb:"FFFFFFFF"} }; c.fill = { type:"pattern", pattern:"solid", fgColor:{argb: i===0 ? "FF646C7A" : NAVY} }; c.border = borda; c.alignment = { wrapText:true, vertical:"middle" }; });
+  ws.getRow(3).height = 30;
+  const L = [...D.forn].sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));
+  L.forEach((f,i)=>{ const r = ws.getRow(4+i);
+    [f.id, f.nome, f.tipo||"PJ", f.documento||"", f.endereco||"", f.banco||"", f.agencia||"", f.conta||"", f.tipo_conta||"", f.pix||"", f.dispensa_aprovacao?"SIM":"NÃO", f.ativo===false?"NÃO":"SIM"].forEach((v,k)=>{ const c = r.getCell(k+1); c.value = v; c.numFmt = "@"; c.border = borda; });
+    r.getCell(1).font = { size:8, color:{argb:"FF9AA0AA"} };
+    // destaca o que falta preencher
+    [[4,f.documento],[6,f.banco],[7,f.agencia],[8,f.conta],[10,f.pix]].forEach(([k,v])=>{ if (!v) r.getCell(k).fill = { type:"pattern", pattern:"solid", fgColor:{argb:"FFFDECE6"} }; });
+  });
+  const ult = 4 + L.length + 200;
+  for (let r = 4; r <= ult; r++){ const row = ws.getRow(r);
+    row.getCell(3).dataValidation = { type:"list", allowBlank:true, formulae:['"PJ,PF"'] };
+    row.getCell(9).dataValidation = { type:"list", allowBlank:true, formulae:['"Corrente,Poupança,Pagamento"'] };
+    row.getCell(11).dataValidation = { type:"list", allowBlank:true, formulae:['"SIM,NÃO"'] };
+    row.getCell(12).dataValidation = { type:"list", allowBlank:true, formulae:['"SIM,NÃO"'] };
+    if (r >= 4 + L.length) for (let k=1;k<=FO_COLS.length;k++){ row.getCell(k).numFmt = "@"; if (r < 4 + L.length + 15) row.getCell(k).border = borda; } }
+  const out = await wb.xlsx.writeBuffer();
+  baixarBlob(new Blob([out],{type:XLSX_MIME}), `Fornecedores - Facilities Facinho ${hojeISO()}.xlsx`);
+}
+
+async function importarFornecedores(file){
+  abrirDlg(`<div class="dlg-h"><h2>Importar fornecedores</h2><button type="button" class="btn small" data-close>Fechar</button></div><div class="dlg-b"><p class="note">Lendo a planilha…</p></div>`);
+  let P;
+  try{ P = await lerPlanilhaFornecedores(file); }
+  catch(e){ $(".dlg-b", dlg).innerHTML = `<p style="color:var(--bad)">Não consegui ler o arquivo. Confira se é a planilha baixada aqui (.xlsx). ${esc(e.message||"")}</p>`; return; }
+  const nNovo = P.ops.filter(o=>o.tipo==="novo").length, nAlt = P.ops.filter(o=>o.tipo==="alt").length;
+  const ROT = { nome:"Nome", tipo:"Tipo", documento:"CPF/CNPJ", endereco:"Endereço", banco:"Banco", agencia:"Agência", conta:"Conta", tipo_conta:"Tipo de conta", pix:"PIX", dispensa_aprovacao:"Contrato aprovado", ativo:"Ativo" };
+  const vv = v => v===true ? "SIM" : v===false ? "NÃO" : (v ?? "—");
+  dlg.innerHTML = `<div class="dlg-h"><h2>Conferência · ${esc(file.name)}</h2><button type="button" class="btn small" data-close>Fechar</button></div>
+  <div class="dlg-b">
+    ${P.erros.length ? `<div class="alert bad" style="margin-bottom:12px"><b>${P.erros.length} linha(s) com problema</b> — corrija na planilha e importe de novo. Nada foi gravado.<ul style="margin:6px 0 0 18px">${P.erros.slice(0,40).map(e=>`<li>${esc(e)}</li>`).join("")}</ul></div>` : ""}
+    <p><b>${nAlt}</b> fornecedor(es) para atualizar · <b>${nNovo}</b> novo(s) · ${P.iguais} sem alteração.</p>
+    ${P.ops.length ? `<div class="scroll" style="max-height:52vh;overflow:auto"><table style="font-size:13px"><thead><tr><th></th><th>Fornecedor</th><th>O que muda</th></tr></thead><tbody>
+      ${P.ops.map(o=>`<tr><td>${o.tipo==="novo"?'<span class="pill ok">novo</span>':'<span class="pill warn">atualizar</span>'}</td><td><b>${esc(o.row.nome || o.atual?.nome)}</b><div class="note">linha ${o.linha}</div></td>
+        <td>${Object.keys(o.row).filter(k=>o.tipo==="novo" ? o.row[k]!=null && k!=="nome" : true).map(k=>`<div><span class="muted">${ROT[k]||k}:</span> ${o.tipo==="alt"?`<s class="muted">${esc(vv(o.atual[k]))}</s> → `:""}<b>${esc(vv(o.row[k]))}</b></div>`).join("") || "—"}</td></tr>`).join("")}
+    </tbody></table></div>` : `<p class="note">Nenhuma alteração encontrada na planilha.</p>`}
+  </div>
+  <div class="dlg-f"><span class="note" id="fi-msg" role="status"></span><button type="button" class="btn" data-close>Cancelar</button>${!P.erros.length && P.ops.length ? `<button type="button" class="btn primary" id="fi-ok">Confirmar e gravar</button>` : ""}</div>`;
+  dlg.querySelectorAll("[data-close]").forEach(b=>b.onclick = fecharDlg);
+  if (!$("#fi-ok")) return;
+  $("#fi-ok").onclick = async ()=>{
+    const b = $("#fi-ok"), msg = $("#fi-msg"); b.disabled = true; let ok = 0; const falhas = [];
+    for (const o of P.ops){
+      msg.textContent = `Gravando ${ok+falhas.length+1} de ${P.ops.length}…`;
+      const { error } = o.tipo==="novo" ? await sb.from("fornecedores").insert({ id:uuid(), criado_por:D.email, ativo:true, tipo:"PJ", ...o.row }) : await sb.from("fornecedores").update(o.row).eq("id", o.atual.id);
+      if (error) falhas.push(`Linha ${o.linha} (${o.row.nome || o.atual?.nome}): ${explicarErro(error, "erro ao gravar")}`); else ok++;
+    }
+    await carregar();
+    $(".dlg-b", dlg).innerHTML = `<div class="alert ${falhas.length?"warn":"ok"}"><b>${ok}</b> fornecedor(es) gravado(s).${falhas.length?`<ul style="margin:6px 0 0 18px">${falhas.map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`:""}</div>`;
+    $(".dlg-f", dlg).innerHTML = `<button type="button" class="btn primary" data-close>Fechar</button>`; dlg.querySelector("[data-close]").onclick = fecharDlg;
+  };
+}
+
+async function lerPlanilhaFornecedores(file){
+  if (!window.ExcelJS) await carregarScript("assets/vendor/exceljs-4.4.0.min.js");
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
+  const ws = wb.worksheets.find(w=>normTxt(w.name)==="FORNECEDORES") || wb.worksheets[0];
+  const cv = v => (v && typeof v==="object" && !(v instanceof Date)) ? (v.result ?? v.text ?? (v.richText ? v.richText.map(t=>t.text).join("") : (v.hyperlink ? v.text : null))) : v;
+  const txt = v => { v = cv(v); return v==null ? "" : String(v).replace(/\s+/g," ").trim(); };
+  let hr = 0; ws.eachRow((row, r)=>{ if (!hr && normTxt(cv(row.getCell(2).value)).startsWith("NOME")) hr = r; });
+  if (!hr) throw new Error('Cabeçalho não encontrado (coluna "Nome / Razão social").');
+  const erros = [], ops = []; let iguais = 0; const docsVistos = {};
+  const simNao = (t, linha, campo) => { if (!t) return undefined; const n = normTxt(t); if (["SIM","S","X"].includes(n)) return true; if (["NAO","N"].includes(n)) return false; erros.push(`Linha ${linha}: "${campo}" deve ser SIM ou NÃO.`); return undefined; };
+  for (let r = hr+1; r <= ws.rowCount; r++){
+    const g = k => txt(ws.getRow(r).getCell(k).value);
+    const vals = FO_COLS.map((_,k)=>g(k+1)); if (vals.every(v=>!v)) continue;
+    const [id, nome0, tipo0, doc0, endereco, banco, agencia, conta, tconta0, pix, disp0, ativo0] = vals;
+    const atual = id ? D.forn.find(f=>f.id===id) : null;
+    if (id && !atual){ erros.push(`Linha ${r}: ID não encontrado no sistema (não altere a coluna ID; para novo fornecedor deixe o ID vazio).`); continue; }
+    if (!atual && !nome0){ erros.push(`Linha ${r}: informe o nome do fornecedor.`); continue; }
+    const row = {};
+    if (nome0) row.nome = nome0.toUpperCase();
+    if (tipo0){ const t = normTxt(tipo0); if (t.startsWith("PJ") || t.includes("JURID")) row.tipo = "PJ"; else if (t.startsWith("PF") || t.includes("FISIC")) row.tipo = "PF"; else erros.push(`Linha ${r}: tipo deve ser PJ ou PF.`); }
+    if (doc0){ const d = docDigitos(doc0);
+      if (!(d.length===11 ? validaCPF(d) : d.length===14 ? validaCNPJ(d) : false)) erros.push(`Linha ${r}: CPF/CNPJ "${doc0}" inválido.`);
+      else { row.documento = fmtDoc(d); if (!row.tipo && !atual) row.tipo = d.length===11 ? "PF" : "PJ";
+        const outro = D.forn.find(f=>f.id!==atual?.id && docDigitos(f.documento)===d);
+        if (outro) erros.push(`Linha ${r}: o CPF/CNPJ ${row.documento} já pertence a "${outro.nome}".`);
+        if (docsVistos[d]) erros.push(`Linha ${r}: CPF/CNPJ repetido na planilha (também na linha ${docsVistos[d]}).`); docsVistos[d] = r; } }
+    if (endereco) row.endereco = endereco;
+    if (banco) row.banco = banco;
+    if (agencia) row.agencia = agencia;
+    if (conta) row.conta = conta;
+    if (tconta0){ const t = normTxt(tconta0); const m = t.startsWith("CORR") ? "Corrente" : t.startsWith("POUP") ? "Poupança" : t.startsWith("PAG") ? "Pagamento" : null; if (m) row.tipo_conta = m; else erros.push(`Linha ${r}: tipo de conta deve ser Corrente, Poupança ou Pagamento.`); }
+    if (pix) row.pix = pix;
+    const disp = simNao(disp0, r, "Contrato aprovado"); if (disp !== undefined) row.dispensa_aprovacao = disp;
+    const atv = simNao(ativo0, r, "Ativo"); if (atv !== undefined) row.ativo = atv;
+    if (!atual && !id){ const mesmoNome = D.forn.find(f=>normTxt(f.nome)===normTxt(row.nome||"")); if (mesmoNome) { erros.push(`Linha ${r}: já existe "${mesmoNome.nome}" no sistema. Para atualizar, use a linha dele (com o ID).`); continue; } }
+    if (atual){ const at = { ...atual, dispensa_aprovacao: !!atual.dispensa_aprovacao, ativo: atual.ativo !== false };
+      for (const k of Object.keys(row)) if ((row[k] ?? null) === (at[k] ?? null) || (k==="documento" && docDigitos(row[k])===docDigitos(at[k]))) delete row[k];
+      if (!Object.keys(row).length){ iguais++; continue; } ops.push({ tipo:"alt", atual, row, linha:r }); }
+    else ops.push({ tipo:"novo", row, linha:r });
+  }
+  return { erros, ops, iguais };
 }
