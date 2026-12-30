@@ -13,6 +13,7 @@ const MESES_C = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","No
 const D = { papel:null, uid:null, email:"", cc:[], contas:[], forn:[], comp:[], orc:[], ext:[] };
 /* lançamentos externos de realizado: exclusivos do Luiz (a regra também está no banco) */
 const DONO_EXT = "luiz.ferreira@portalnova.com.br";
+const fornDispensa = id => !!D.forn.find(f=>f.id===id)?.dispensa_aprovacao;
 const podeExt = () => isAdmin() && String(D.email).toLowerCase() === DONO_EXT;
 const ANO_ORC0 = Math.max(2027, new Date().getFullYear()), ATE_ORC0 = new Date().getFullYear() < ANO_ORC0 ? 12 : new Date().getMonth()+1; /* orçamento vale a partir de 2027 */
 const UI = { tab:null, busca:"", fSt:"", cad:"centros", buscaCad:"", ano:ANO_ORC0, orcCC:"", sel:new Set(),
@@ -264,7 +265,7 @@ function tabelaComp(){
   $("#cp-tbody").innerHTML = L.length ? L.map(c=>{ const p = proxParcela(c); return `<tr class="click" data-id="${c.id}">
     <td class="mono">${c.numero}</td><td>${fmtD(c.data_lancamento)}</td><td style="min-width:150px">${ccCel(c)}</td><td style="min-width:340px"><b>${esc(c.descricao)}</b><div class="note">${esc(fornDe(c.fornecedor_id).nome)}${c.numero_nf?` · NF ${esc(c.numero_nf)}`:""}</div></td><td class="num">${brl(c.valor_total)}</td>
     <td>${p?fmtD(p.vencimento):'<span class="muted">—</span>'}${c.parcelas.length>1?`<div class="note">${c.parcelas.filter(x=>x.pago).length}/${c.parcelas.length} pagas</div>`:""}</td>
-    <td>${pill(c.status)}${c.motivo && ["devolvido","reprovado"].includes(c.status)?`<div class="note" style="color:var(--bad);max-width:220px">${esc(c.motivo)}</div>`:""}</td>
+    <td>${pill(c.status)}${c.aprovado_auto && c.status==="aprovado"?`<div class="note">automático (contrato)</div>`:""}${c.motivo && ["devolvido","reprovado"].includes(c.status)?`<div class="note" style="color:var(--bad);max-width:220px">${esc(c.motivo)}</div>`:""}</td>
     ${isAdmin()?`<td class="note">${esc(c.lancado_por_email.split("@")[0])}</td>`:""}</tr>`; }).join("")
     : `<tr><td colspan="8"><div class="empty" style="margin:8px 0">${D.comp.length ? "Nenhum compromisso para este filtro." : "Nenhum compromisso lançado ainda. Clique em <b>Novo compromisso</b>."}</div></td></tr>`;
   $("#cp-tbody").querySelectorAll("tr[data-id]").forEach(tr=>tr.onclick = ()=>abrirDetalhe(tr.dataset.id));
@@ -319,9 +320,12 @@ function formCompromisso(c, pre){
     </div></div>
   </div>
   <div class="dlg-f"><span class="note" id="cp-msg" role="status" style="max-width:520px"></span><button type="button" class="btn" data-close>Cancelar</button>
-    <button type="button" class="btn" id="cp-rascunho">Salvar rascunho</button><button class="btn primary" type="submit">${c && c.status==="aguardando" ? "Salvar" : "Enviar para aprovação"}</button></div>
+    <button type="button" class="btn" id="cp-rascunho">Salvar rascunho</button><button class="btn primary" type="submit" id="cp-enviar">${c && c.status==="aguardando" ? "Salvar" : "Enviar para aprovação"}</button></div>
   </form>`);
   const f = $("#f-cp");
+  const rotEnviar = ()=>{ const d = fornDispensa(f.fornecedor_id.value); $("#cp-enviar").textContent = d ? "Enviar ao financeiro" : (c && c.status==="aguardando" ? "Salvar" : "Enviar para aprovação");
+    $("#cp-enviar").title = d ? "Fornecedor com contrato aprovado: não passa pela aprovação, vai direto ao financeiro." : ""; };
+  rotEnviar(); f.fornecedor_id.addEventListener("change", rotEnviar);
   const total = () => parseBRL(f.valor_total.value) || 0;
   const desenharRateio = ()=>{
     $("#rt-linhas").innerHTML = st.rateio.map((r,i)=>`<div class="fgrid" style="grid-template-columns:minmax(0,2fr) minmax(0,2fr) minmax(110px,1fr) auto;align-items:end;margin-bottom:8px" data-rt="${i}">
@@ -456,7 +460,7 @@ async function abrirDetalhe(id){
   ${(podeEditar||podeEnviar||podeRecolher||podeExcluir) ? `<div class="dlg-f"><span class="confirm" id="del-area">${podeExcluir?`<button type="button" class="btn" id="bt-del" style="color:var(--bad)">Excluir</button>`:""}</span><span style="flex:1"></span><span class="note" id="dt-msg"></span>
     ${podeRecolher?`<button type="button" class="btn" id="bt-recolher">Recolher para rascunho</button>`:""}
     ${podeEditar?`<button type="button" class="btn ${podeEnviar?"":"primary"}" id="bt-edit">Editar</button>`:""}
-    ${podeEnviar?`<button type="button" class="btn primary" id="bt-enviar">Enviar para aprovação</button>`:""}</div>` : ""}`);
+    ${podeEnviar?`<button type="button" class="btn primary" id="bt-enviar">${fornDispensa(c.fornecedor_id)?"Enviar ao financeiro":"Enviar para aprovação"}</button>`:""}</div>` : ""}`);
   dlg.querySelectorAll("[data-open]").forEach(b=>b.onclick = e=>{ e.preventDefault(); abrirArquivo(b.dataset.open); });
   $("#bt-edit") && ($("#bt-edit").onclick = ()=>formCompromisso(c));
   $("#bt-xlsx") && ($("#bt-xlsx").onclick = async ()=>{ const m = $("#xl-msg"); m.style.color = ""; m.textContent = "Gerando…";
@@ -755,7 +759,7 @@ function renderFornecedores(alvo){
     <div class="scroll"><table><thead><tr><th>Nome / Razão social</th><th>CPF / CNPJ</th><th>Banco</th><th>PIX</th><th>Documento</th><th class="num">Compromissos</th></tr></thead><tbody id="fo-tbody"></tbody></table></div></div>`;
   const tab = ()=>{ const q = UI.buscaCad.trim().toLowerCase(), L = D.forn.filter(x=>!q || `${x.nome} ${x.documento||""} ${docDigitos(x.documento)}`.toLowerCase().includes(q));
     $("#fo-count").textContent = `${L.length} fornecedor(es)`;
-    $("#fo-tbody").innerHTML = L.map(x=>`<tr class="click" data-id="${x.id}"><td><b>${esc(x.nome)}</b>${x.ativo?"":' <span class="pill neutral">inativo</span>'}</td><td class="mono">${esc(x.documento||"—")}</td>
+    $("#fo-tbody").innerHTML = L.map(x=>`<tr class="click" data-id="${x.id}"><td><b>${esc(x.nome)}</b>${x.ativo?"":' <span class="pill neutral">inativo</span>'}${x.dispensa_aprovacao?' <span class="pill ok" title="Não passa pela aprovação: vai direto ao financeiro">contrato aprovado</span>':""}</td><td class="mono">${esc(x.documento||"—")}</td>
       <td>${esc([x.banco, x.agencia&&"Ag. "+x.agencia, x.conta&&"C/C "+x.conta].filter(Boolean).join(" · ")||"—")}</td><td>${esc(x.pix||"—")}</td><td>${x.documento_path?'<span class="pill ok">anexado</span>':'<span class="muted">—</span>'}</td>
       <td class="num">${D.comp.filter(c=>c.fornecedor_id===x.id).length}</td></tr>`).join("") || `<tr><td colspan="6"><div class="empty" style="margin:8px 0">Nenhum fornecedor cadastrado.</div></td></tr>`;
     $("#fo-tbody").querySelectorAll("tr[data-id]").forEach(tr=>tr.onclick = ()=>formFornecedor(D.forn.find(f=>f.id===tr.dataset.id))); };
@@ -787,6 +791,7 @@ async function formFornecedor(fo, aoSalvar){
       ${fo?.documento_path ? (/\.pdf$/i.test(fo.documento_path) ? `<button type="button" class="btn small" data-open="${esc(fo.documento_path)}">Abrir documento (PDF)</button>` : docUrl ? `<a href="${esc(docUrl)}" target="_blank" rel="noopener"><img class="thumb" style="width:120px;height:90px" src="${esc(docUrl)}" alt="Documento"></a>` : "") : `<p class="note">Nenhum documento anexado.</p>`}
       ${ro?"":`<label class="btn small file-btn" style="display:inline-block;margin-top:8px"><span id="fo-doc-lbl">${fo?.documento_path?"Substituir documento":"Anexar documento"}</span><input type="file" name="doc" accept="application/pdf,image/*"></label>`}
     </div>
+    ${isAdmin() ? `<div class="fsec"><label class="row" style="gap:8px;font-size:14px;align-items:flex-start;flex-wrap:nowrap"><input type="checkbox" name="dispensa" ${fo?.dispensa_aprovacao?"checked":""} style="width:auto;margin-top:3px;flex:none"> <span style="flex:1"><b>Contrato aprovado: dispensa aprovação</b><br><span class="note">Os compromissos deste fornecedor não passam pela aprovação: ao enviar, vão direto ao financeiro (com a planilha de rateio, NF e boleto).</span></span></label></div>` : (fo?.dispensa_aprovacao ? `<div class="fsec"><span class="pill ok">Contrato aprovado: vai direto ao financeiro</span></div>` : "")}
     ${isAdmin() && !novo ? `<div class="fsec"><label class="row" style="gap:6px;font-size:14px"><input type="checkbox" name="ativo" ${fo.ativo?"checked":""} style="width:auto"> Fornecedor ativo (desmarque para esconder dos novos lançamentos)</label></div>` : ""}
   </div>
   <div class="dlg-f"><span class="note" id="fo-msg" role="status"></span><button type="button" class="btn" data-close>${ro?"Fechar":"Cancelar"}</button>${ro?"":`<button class="btn primary" type="submit">Salvar fornecedor</button>`}</div></form>`);
@@ -801,6 +806,7 @@ async function formFornecedor(fo, aoSalvar){
     if (row.documento){ const d = docDigitos(row.documento); if (!(d.length===11 ? validaCPF(d) : d.length===14 ? validaCNPJ(d) : false)) return err("CPF ou CNPJ inválido. Confira os números."); }
     if (row.documento && D.forn.some(x=>x.id!==fo?.id && docDigitos(x.documento)===docDigitos(row.documento))) return err("Já existe um fornecedor com este CPF/CNPJ.");
     if (isAdmin() && !novo) row.ativo = f.ativo.checked;
+    if (isAdmin()) row.dispensa_aprovacao = f.dispensa.checked;
     const id = fo?.id || uuid(); msg.style.color = ""; msg.textContent = "Salvando…";
     try{
       if (f.doc?.files[0]) row.documento_path = await enviarArquivo(`fornecedores/${id}`, f.doc.files[0]);
