@@ -1,6 +1,6 @@
 // Gestão de atividades — Facilities Facinho (exclusivo Luiz e Willian)
 // Regras no banco (supabase/migracao-09-atividades.sql): só membros de atv_membros veem e editam;
-// só o gestor conclui, cancela e exclui. Histórico de status/prazo/responsável é gravado pelo banco.
+// o membro também conclui (migracao-14: o gestor recebe e-mail a cada atualização do membro); só o gestor cancela, reabre e exclui. Histórico de status/prazo/responsável é gravado pelo banco.
 const sb = makeClient();
 const BK = "atividades";
 const TIPOS = ["Manutenção","Orçamento/Compras","Contratos","Pagamentos","Vistoria","Administrativo","Outros"];
@@ -24,7 +24,7 @@ const pillSt = s => `<span class="pill ${ST[s]?.c||""}">${ST[s]?.t||s}</span>`;
 const pillPr = p => `<span class="pill ${PR[p]?.c||""}">${PR[p]?.t||p}</span>`;
 function setStatus(html, kind){ $("#status").innerHTML = html ? `<div class="alert ${kind||"warn"}" style="margin-bottom:16px">${html}</div>` : ""; }
 function erro(e, padrao){ console.error(e); const m = String(e?.message||"");
-  if (m.includes("SO_GESTOR_CONCLUI")) return "Só o Luiz pode concluir, cancelar ou reabrir uma atividade. Use \"Aguardando validação\" para pedir a conclusão.";
+  if (m.includes("SO_GESTOR_CONCLUI") || m.includes("SO_GESTOR_CANCELA")) return "Só o Luiz pode cancelar ou reabrir uma atividade.";
   if (/jwt|expired/i.test(m)) return "Sua sessão expirou. Clique em Sair e entre de novo.";
   if (/row-level security|permission/i.test(m)) return "Seu usuário não tem permissão para esta ação.";
   if (/failed to fetch|network/i.test(m)) return "Sem conexão com o servidor. Verifique a internet e tente de novo.";
@@ -159,7 +159,7 @@ async function abrir(id){
   const { data:evs } = await sb.from("atividade_eventos").select("*").eq("atividade_id", id).order("em",{ascending:false});
   const ev = evs||[], links = await urls(ev.flatMap(e=>e.anexos||[]));
   const fech = !ABERTOS.includes(a.status), atr = atrasada(a), sub = a.subtarefas||[];
-  const opcoes = Object.entries(ST).filter(([k])=> gestor() || !["concluida","cancelada"].includes(k) || k===a.status);
+  const opcoes = Object.entries(ST).filter(([k])=> gestor() || k!=="cancelada" || k===a.status);
   const podeMudar = gestor() || !fech;
   const av = e => { const n = nome(e.por); return `<div class="atv-av ${e.tipo==="sistema"?"sis":String(e.por).toLowerCase()===D.membros.find(m=>m.papel==="gestor")?.email?"ges":""}">${e.tipo==="sistema"?"⟳":esc(n.charAt(0))}</div>`; };
   abrirDlg(`<div class="dlg-h"><div><span class="eyebrow">Atividade nº ${a.numero} · ${esc(a.tipo)}${a.loja?" · "+esc(a.loja):""}</span><h2 style="margin-top:2px">${esc(a.titulo)}</h2></div>
@@ -195,7 +195,19 @@ async function abrir(id){
   const atualizar = async (patch, ok)=>{ const { error } = await sb.from("atividades").update(patch).eq("id", a.id);
     if (error){ setStatus(erro(error, "Não foi possível atualizar."),"bad"); fecharDlg(); return; } await carregar(); abrir(a.id); if (ok) setStatus(ok,"ok"); };
   $("#at-editar").onclick = ()=>formAtividade(a);
-  $("#at-status") && ($("#at-status").onchange = e=>atualizar({status:e.target.value}));
+  $("#at-status") && ($("#at-status").onchange = e=>{
+    if (e.target.value==="concluida" && !gestor()){
+      // membro concluindo: pede confirmação na própria tela (depois de concluída, só o Luiz reabre)
+      const sel = e.target, box = document.createElement("div");
+      box.className = "alert warn"; box.style.marginTop = "8px";
+      box.innerHTML = `Concluir a atividade? Depois disso só o Luiz pode reabrir. <span class="row" style="gap:6px;margin-top:6px"><button type="button" class="btn small primary" id="at-conc-sim">Sim, concluir</button><button type="button" class="btn small" id="at-conc-nao">Cancelar</button></span>`;
+      sel.parentElement.appendChild(box); sel.disabled = true;
+      $("#at-conc-sim").onclick = ()=>atualizar({status:"concluida"}, `Atividade nº ${a.numero} concluída. O Luiz foi avisado por e-mail.`);
+      $("#at-conc-nao").onclick = ()=>{ box.remove(); sel.disabled = false; sel.value = a.status; };
+      return;
+    }
+    atualizar({status:e.target.value});
+  });
   $("#at-validar") && ($("#at-validar").onclick = ()=>atualizar({status:"concluida"}, `Atividade nº ${a.numero} validada e concluída.`));
   $("#at-devolver") && ($("#at-devolver").onclick = ()=>{ $("#at-txt").focus(); $("#at-txt").placeholder = "Escreva o que falta antes de devolver e clique em Registrar…"; UI.devolver = a.id; });
   $("#at-sub").addEventListener("change", e=>{ const i = e.target.dataset.i; if (i==null) return; const s = JSON.parse(JSON.stringify(sub)); s[+i].ok = e.target.checked; atualizar({subtarefas:s}); });
